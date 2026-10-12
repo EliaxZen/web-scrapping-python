@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 import pandas as pd
 import re
 import numpy as np
+from pathlib import Path
 from distrito_federal_setor import setores
 
 # Configurar o Selenium com Chrome e WebDriver Manager
@@ -211,4 +212,6 @@ def extrair_tipo(link):
 df_imovel['Tipo'] = df_imovel['Link'].apply(extrair_tipo)
 
 # Exportar o DataFrame para um arquivo Excel
-df_imovel.to_excel(r'C:\Users\galva\OneDrive\Documentos\GitHub\web-scrapping-com-python\base_de_dados_excel\df_imoveis_data_base\df_imoveis_df_lancamento_05_2024.xlsx', index=False)
+arquivo_saida = Path(__file__).resolve().parents[2] / "dados" / "df_imoveis" / "df_imoveis_df_lancamento_05_2024.xlsx"
+arquivo_saida.parent.mkdir(parents=True, exist_ok=True)
+df_imovel.to_excel(arquivo_saida, index=False)

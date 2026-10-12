@@ -242,7 +242,7 @@ def main():
     df = processar_dados(df)
 
     # Salvamento otimizado
-    diretorio_saida = os.path.join("base_de_dados_excel", "df_imoveis_data_base")
+    diretorio_saida = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "dados", "df_imoveis"))
     os.makedirs(diretorio_saida, exist_ok=True)
     caminho_saida = os.path.join(diretorio_saida, "df_imoveis_aluguel_01_2025.xlsx")
 

@@ -5,6 +5,7 @@ import re
 import time
 import logging
 import concurrent.futures
+from pathlib import Path
 from tqdm import tqdm
 
 # Configuração de logging
@@ -139,7 +140,9 @@ def main():
     df_imovel[colunas_para_preencher] = df_imovel[colunas_para_preencher].fillna(0)
 
     # Escreve o DataFrame para um arquivo Excel
-    df_imovel.to_excel(r'C:\Users\galva\OneDrive\Documentos\GitHub\web-scrapping-com-python\base_de_dados_excel\lello_data_base\lello_venda_07_2024.xlsx', index=False)
+    arquivo_saida = Path(__file__).resolve().parents[2] / "dados" / "lello" / "lello_venda_07_2024.xlsx"
+    arquivo_saida.parent.mkdir(parents=True, exist_ok=True)
+    df_imovel.to_excel(arquivo_saida, index=False)
 
     fim = time.time()
     tempo_total_segundos = fim - inicio

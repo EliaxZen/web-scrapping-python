@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coleta Zap</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --fundo: #0c1016;
+    --papel: #151b24;
+    --linha: rgba(226, 232, 240, 0.1);
+    --texto: #f3f6fa;
+    --mudo: #c5ced8;
+    --ambar: #a9c1ff;
+    --ambar-fundo: #243049;
+    --ok: #8ed4b4;
+    --erro: #f0aaa4;
+    --sombra: 0 16px 40px rgba(0, 0, 0, 0.32);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    min-height: 100dvh;
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background:
+      radial-gradient(1200px 520px at 0% 0%, rgba(169, 193, 255, 0.16), transparent 58%),
+      var(--fundo);
+    color: var(--texto);
+    font-family: "Source Sans 3", "Segoe UI", sans-serif;
+    font-weight: 400;
+    font-size: clamp(16px, 1.15vw, 19px);
+    line-height: 1.45;
+  }
+  .fio {
+    position: sticky;
+    top: 0;
+    height: 3px;
+    background: rgba(169, 193, 255, 0.18);
+    z-index: 2;
+  }
+  .fio > i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--ambar);
+    transition: width 1.1s cubic-bezier(.22, .8, .28, 1);
+  }
+  body.vivo .fio > i { box-shadow: 0 0 12px var(--ambar); }
+  .topo {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 14px 16px 4px;
+    flex: none;
+  }
+  .marca {
+    font-family: "Instrument Serif", Palatino, serif;
+    font-weight: 400;
+    font-size: clamp(36px, 2.6vw, 52px);
+    letter-spacing: -0.03em;
+    margin: 0;
+  }
+  .marca em { font-style: italic; color: var(--ambar); }
+  .olho { margin: 4px 0 0; color: var(--mudo); font-size: clamp(16px, 1.2vw, 20px); }
+  .vivo { display: flex; align-items: center; gap: 8px; color: var(--mudo); font-size: clamp(16px, 1.15vw, 19px); }
+  .ponto {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 0 0 rgba(142, 212, 180, 0.65);
+  }
+  .ponto.ativo { animation: pulso 1.8s ease-out infinite; }
+  .ponto.parado { background: var(--erro); box-shadow: none; animation: none; }
+  @keyframes pulso {
+    0% { box-shadow: 0 0 0 0 rgba(142, 212, 180, 0.5); }
+    100% { box-shadow: 0 0 0 14px rgba(142, 212, 180, 0); }
+  }
+  .grade {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.85fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 12px;
+    padding: 8px 12px 12px;
+  }
+  .faixa, .log, .grafico {
+    background: var(--papel);
+    border: 1px solid var(--linha);
+    border-radius: 18px;
+    padding: 16px 18px;
+    box-shadow: var(--sombra);
+    min-width: 0;
+    min-height: 0;
+  }
+  .faixa { grid-column: 1; grid-row: 1; }
+  .grafico { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; }
+  .log { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; overflow: hidden; }
+  h2 {
+    margin: 0 0 14px;
+    font-size: clamp(14px, 1.05vw, 17px);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--mudo);
+  }
+  .hero { display: flex; gap: 18px; align-items: center; justify-content: space-between; }
+  .numero {
+    font-family: "Instrument Serif", Palatino, serif;
+    font-size: clamp(64px, 7vw, 104px);
+    line-height: 0.82;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+    margin: 0;
+  }
+  .rotulo { color: var(--mudo); margin: 10px 0 0; font-size: clamp(16px, 1.2vw, 20px); }
+  .anel { width: clamp(120px, 12vw, 168px); height: auto; flex: none; }
+  .trilho { fill: none; stroke: rgba(226, 232, 240, 0.1); stroke-width: 8; }
+  .giro {
+    fill: none; stroke: rgba(169, 193, 255, 0.35); stroke-width: 2;
+    stroke-dasharray: 4 10;
+    transform-origin: center;
+  }
+  body.vivo .giro { animation: girar 14s linear infinite; }
+  @keyframes girar { to { transform: rotate(360deg); } }
+  .arco {
+    fill: none; stroke: var(--ambar); stroke-width: 8; stroke-linecap: round;
+    transform: rotate(-90deg); transform-origin: center;
+    stroke-dasharray: 314; stroke-dashoffset: 314;
+    transition: stroke-dashoffset 1.15s cubic-bezier(.22, .8, .28, 1);
+    filter: drop-shadow(0 0 8px rgba(169, 193, 255, 0.35));
+  }
+  .miolo { font-family: "Instrument Serif", Palatino, serif; font-size: 32px; fill: var(--texto); }
+  .submiolo { font-size: 13px; fill: var(--mudo); font-family: "Source Sans 3", sans-serif; font-weight: 700; letter-spacing: 0.06em; }
+  .metricas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+  .metrica { border-top: 1px solid var(--linha); padding-top: 12px; }
+  .metrica b {
+    display: block;
+    font-family: "Instrument Serif", Palatino, serif;
+    font-size: clamp(36px, 2.8vw, 52px);
+    font-weight: 400;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  .metrica span { color: var(--mudo); font-size: clamp(15px, 1.1vw, 18px); letter-spacing: 0; }
+  .metrica.novo b { color: var(--ok); }
+  .metrica.pulou b { animation: salta 0.45s ease; }
+  @keyframes salta {
+    0% { transform: translateY(4px); opacity: 0.4; }
+    100% { transform: none; opacity: 1; }
+  }
+  .estados { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 6px; margin-top: 16px; }
+  .uf {
+    width: 100%; height: 36px; padding: 0;
+    display: grid; place-items: center;
+    border-radius: 7px;
+    background: rgba(244, 236, 220, 0.04);
+    color: #d5deea;
+    font-size: clamp(12px, 0.95vw, 15px);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    transition: background 0.35s ease, color 0.35s ease, transform 0.35s ease;
+  }
+  .uf.feito { background: var(--ambar-fundo); color: var(--ambar); }
+  .uf.agora {
+    background: var(--ambar);
+    color: #121820;
+    transform: translateY(-3px);
+    box-shadow: 0 8px 18px rgba(169, 193, 255, 0.22);
+  }
+  .agora-nome {
+    margin: 14px 0 0;
+    font-family: "Instrument Serif", Palatino, serif;
+    font-style: italic;
+    font-size: clamp(28px, 2.2vw, 40px);
+    letter-spacing: -0.03em;
+  }
+  .detalhe { color: var(--texto); margin: 2px 0 0; min-height: 1.3em; font-size: clamp(17px, 1.25vw, 22px); }
+  .detalhe.corte { color: var(--ambar); }
+  .chips { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .chip {
+    border: 1px solid var(--linha);
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: clamp(15px, 1.1vw, 18px);
+    color: var(--mudo);
+    background: rgba(244, 236, 220, 0.03);
+  }
+  .chip.forte { color: var(--texto); border-color: rgba(169, 193, 255, 0.5); }
+  svg.linha { width: 100%; flex: 1; min-height: 120px; height: auto; display: block; }
+  .eixo { fill: var(--mudo); font-size: 14px; font-family: "Source Sans 3", sans-serif; }
+  .area { fill: rgba(169, 193, 255, 0.14); stroke: none; }
+  .traco {
+    fill: none; stroke: var(--ambar); stroke-width: 2.5;
+    stroke-linejoin: round; stroke-linecap: round;
+  }
+  .barras { display: flex; align-items: flex-end; gap: 4px; flex: 0.7; min-height: 96px; margin-top: 4px; }
+  .coluna { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+  .coluna.entra { animation: sobe 0.45s ease; }
+  .pedaco { width: 100%; border-radius: 3px 3px 0 0; transition: height 0.9s cubic-bezier(.22, .8, .28, 1); }
+  .pedaco.velho { background: #2c3544; }
+  .pedaco.novo { background: var(--ok); }
+  @keyframes sobe { from { transform: scaleY(0.2); } to { transform: scaleY(1); } }
+  .legenda { color: var(--mudo); font-size: clamp(15px, 1.05vw, 18px); margin: 10px 0 0; }
+  .amostra { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 5px 0 0; vertical-align: -1px; }
+  .amostra.velho { background: #2c3544; }
+  .amostra.novo { background: var(--ok); margin-left: 12px; }
+  .fluxo { overflow: auto; display: flex; flex-direction: column; gap: 2px; flex: 1; min-height: 0; padding-right: 4px; }
+  .item {
+    display: grid;
+    grid-template-columns: 72px 1fr;
+    gap: 10px;
+    align-items: baseline;
+    border-radius: 10px;
+    padding: 7px 8px 7px 10px;
+    border-left: 2px solid transparent;
+  }
+  .item.entra { animation: entra 0.85s cubic-bezier(.22, .8, .28, 1); }
+  .item.corte { border-color: var(--ambar); background: rgba(169, 193, 255, 0.1); }
+  .item.baixa { border-color: var(--ok); background: rgba(142, 212, 180, 0.1); }
+  .item.erro { border-color: var(--erro); background: rgba(240, 170, 164, 0.1); }
+  .item.pagina .oque { color: var(--texto); }
+  .item .quando { color: var(--ambar); font-size: clamp(15px, 1.05vw, 18px); font-variant-numeric: tabular-nums; font-weight: 700; }
+  .item .oque { margin: 0; font-size: clamp(16px, 1.15vw, 20px); line-height: 1.45; }
+  @keyframes entra {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+  @media (max-width: 760px) {
+    body { height: auto; min-height: 100dvh; overflow: auto; }
+    .grade { grid-template-columns: 1fr; grid-template-rows: none; }
+    .faixa, .grafico, .log { grid-column: 1; grid-row: auto; }
+    .fluxo { max-height: 55dvh; }
+    .estados { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+    svg.linha { min-height: 180px; }
+  }
+</style>
+</head>
+<body>
+  <div class="fio" aria-hidden="true"><i id="fio"></i></div>
+  <header class="topo">
+    <div>
+      <h1 class="marca">Coleta <em>do Zap</em></h1>
+      <p class="olho">Acompanhamento ao vivo da varredura</p>
+    </div>
+    <div class="vivo"><span id="ponto" class="ponto"></span><span id="status">conectando</span></div>
+  </header>
+  <main class="grade">
+    <section class="faixa">
+      <div class="hero">
+        <div>
+          <p id="total" class="numero">0</p>
+          <p class="rotulo">anúncios no arquivo</p>
+        </div>
+        <svg class="anel" viewBox="0 0 128 128" role="img" aria-label="Páginas da faixa de preço atual">
+          <circle class="giro" cx="64" cy="64" r="58"></circle>
+          <circle class="trilho" cx="64" cy="64" r="50"></circle>
+          <circle id="arco" class="arco" cx="64" cy="64" r="50"></circle>
+          <text id="pagina" class="miolo" x="64" y="62" text-anchor="middle">0</text>
+          <text id="de" class="submiolo" x="64" y="80" text-anchor="middle">PÁGINA</text>
+        </svg>
+      </div>
+      <div class="metricas">
+        <div class="metrica novo" id="caixa-novos"><b id="novos-total">0</b><span>novos nesta execução</span></div>
+        <div class="metrica" id="caixa-repetidos"><b id="repetidos">0</b><span>já estavam no arquivo</span></div>
+        <div class="metrica" id="caixa-paginas"><b id="paginas-lidas">0</b><span>páginas lidas</span></div>
+      </div>
+      <div class="estados" id="estados"></div>
+      <p id="nome-estado" class="agora-nome">Aguardando o estado</p>
+      <p id="detalhe" class="detalhe"></p>
+      <div class="chips">
+        <span id="chip-sit" class="chip forte">situação</span>
+        <span id="chip-ritmo" class="chip">ritmo</span>
+        <span id="chip-erro" class="chip">erros 0</span>
+        <span id="chip-lista" class="chip">nesta busca</span>
+      </div>
+    </section>
+    <section class="grafico">
+      <h2>Páginas lidas nesta execução</h2>
+      <svg id="grafico" class="linha" viewBox="0 0 640 176" role="img" aria-label="Páginas lidas por horário">
+        <text id="eixo-y" class="eixo" x="8" y="18">páginas</text>
+        <text class="eixo" x="568" y="168">horário</text>
+        <polygon id="area" class="area" points=""></polygon>
+        <polyline id="traco" class="traco" points=""></polyline>
+      </svg>
+      <h2>Cada página: o que já existia e o que entrou agora</h2>
+      <div id="barras" class="barras"></div>
+      <p class="legenda"><i class="amostra velho"></i>já estava no arquivo <i class="amostra novo"></i>novo</p>
+      <p id="legenda" class="legenda">Fonte: log da coleta em execução.</p>
+    </section>
+    <section class="log">
+      <h2>O que está acontecendo</h2>
+      <div id="fluxo" class="fluxo"></div>
+    </section>
+  </main>
+<script>
+const UFS = [
+  ["Distrito Federal","DF"],["Acre","AC"],["Alagoas","AL"],["Amapá","AP"],["Amazonas","AM"],
+  ["Bahia","BA"],["Ceará","CE"],["Espírito Santo","ES"],["Goiás","GO"],["Maranhão","MA"],
+  ["Mato Grosso","MT"],["Mato Grosso do Sul","MS"],["Minas Gerais","MG"],["Pará","PA"],
+  ["Paraíba","PB"],["Paraná","PR"],["Pernambuco","PE"],["Piauí","PI"],["Rio de Janeiro","RJ"],
+  ["Rio Grande do Norte","RN"],["Rio Grande do Sul","RS"],["Rondônia","RO"],["Roraima","RR"],
+  ["Santa Catarina","SC"],["São Paulo","SP"],["Sergipe","SE"],["Tocantins","TO"]
+];
+const trilho = document.getElementById("estados");
+UFS.forEach(([nome, sigla]) => {
+  const el = document.createElement("i");
+  el.className = "uf";
+  el.textContent = sigla;
+  el.title = nome;
+  trilho.appendChild(el);
+});
+let chavesLog = [];
+let pontosAlvo = [];
+let pontosVistos = [];
+const metas = { salvos: 0, novos: 0, repetidos: 0, paginas: 0 };
+const visto = { salvos: 0, novos: 0, repetidos: 0, paginas: 0 };
+const circunferencia = 2 * Math.PI * 50;
+
+function aproximar(atual, meta) {
+  const distancia = meta - atual;
+  if (Math.abs(distancia) > 4000) return meta;
+  if (Math.abs(distancia) < 0.35) return meta;
+  return atual + distancia * 0.07;
+}
+
+function textoNumero(valor) {
+  return Math.round(valor).toLocaleString("pt-BR");
+}
+
+function quadro() {
+  visto.salvos = aproximar(visto.salvos, metas.salvos);
+  visto.novos = aproximar(visto.novos, metas.novos);
+  visto.repetidos = aproximar(visto.repetidos, metas.repetidos);
+  visto.paginas = aproximar(visto.paginas, metas.paginas);
+  document.getElementById("total").textContent = textoNumero(visto.salvos);
+  document.getElementById("novos-total").textContent = textoNumero(visto.novos);
+  document.getElementById("repetidos").textContent = textoNumero(visto.repetidos);
+  document.getElementById("paginas-lidas").textContent = textoNumero(visto.paginas);
+  if (pontosAlvo.length > 1) {
+    if (pontosVistos.length !== pontosAlvo.length) {
+      pontosVistos = pontosAlvo.map(ponto => [ponto[0], ponto[1]]);
+    }
+    pontosVistos = pontosAlvo.map((alvo, indice) => {
+      const atual = pontosVistos[indice] || alvo;
+      return [alvo[0], atual[1] + (alvo[1] - atual[1]) * 0.08];
+    });
+    const traco = pontosVistos.map(ponto => ponto[0].toFixed(1) + "," + ponto[1].toFixed(1)).join(" ");
+    document.getElementById("traco").setAttribute("points", traco);
+    const base = pontosVistos[0][0].toFixed(1) + ",148 " + traco + " " + pontosVistos[pontosVistos.length - 1][0].toFixed(1) + ",148";
+    document.getElementById("area").setAttribute("points", base);
+  }
+  requestAnimationFrame(quadro);
+}
+requestAnimationFrame(quadro);
+
+function definirGrafico(serie) {
+  if (serie.length < 2) return;
+  const valores = serie.map(ponto => ponto.paginas || 0);
+  const minimo = Math.min(...valores);
+  const maximo = Math.max(...valores);
+  const alto = maximo - minimo || 1;
+  pontosAlvo = serie.map((ponto, indice) => {
+    const x = 16 + (indice / (serie.length - 1)) * 600;
+    const y = 148 - (((ponto.paginas || 0) - minimo) / alto) * 114;
+    return [x, y];
+  });
+  document.getElementById("eixo-y").textContent = "páginas (" + minimo.toLocaleString("pt-BR") + " a " + maximo.toLocaleString("pt-BR") + ")";
+  document.getElementById("legenda").textContent =
+    "Fonte: log da coleta · " + serie[0].hora + " até " + serie[serie.length - 1].hora +
+    " · eixo vertical: páginas lidas nesta execução";
+}
+
+function resumir(ev) {
+  const pagina = ev.mensagem.match(/Página (\d+) de (\d+): li (\d+) anúncios, (\d+) novos/);
+  if (pagina) return "Página " + pagina[1] + " de " + pagina[2] + " · " + pagina[4] + " novos de " + pagina[3];
+  return ev.mensagem;
+}
+
+function criarItem(ev, animarEntrada) {
+  const item = document.createElement("article");
+  item.className = "item " + (ev.tipo || "") + (animarEntrada ? " entra" : "");
+  const hora = document.createElement("div");
+  hora.className = "quando";
+  hora.textContent = ev.hora;
+  const texto = document.createElement("p");
+  texto.className = "oque";
+  texto.textContent = resumir(ev);
+  item.append(hora, texto);
+  return item;
+}
+
+function sincronizarLog(eventos) {
+  const fluxo = document.getElementById("fluxo");
+  const lista = eventos.slice().reverse();
+  const chaves = lista.map(ev => ev.hora + "\n" + ev.mensagem);
+  if (!chavesLog.length) {
+    lista.forEach(ev => fluxo.appendChild(criarItem(ev, false)));
+    chavesLog = chaves;
+    return;
+  }
+  const novas = [];
+  for (let i = 0; i < lista.length; i++) {
+    if (chavesLog.includes(chaves[i])) break;
+    novas.push(lista[i]);
+  }
+  novas.reverse().forEach(ev => fluxo.prepend(criarItem(ev, true)));
+  while (fluxo.children.length > 50) fluxo.lastChild.remove();
+  chavesLog = chaves.slice(0, 50);
+}
+
+function sincronizarBarras(recentes) {
+  const barras = document.getElementById("barras");
+  const altura = barras.clientHeight || 96;
+  while (barras.children.length > recentes.length) barras.lastChild.remove();
+  recentes.forEach((pagina, indice) => {
+    let coluna = barras.children[indice];
+    if (!coluna) {
+      coluna = document.createElement("div");
+      coluna.className = "coluna";
+      const novo = document.createElement("i");
+      const velho = document.createElement("i");
+      novo.className = "pedaco novo";
+      velho.className = "pedaco velho";
+      coluna.append(novo, velho);
+      barras.appendChild(coluna);
+    }
+    const lidos = pagina.lidos || 1;
+    coluna.children[0].style.height = Math.max(pagina.novos ? 4 : 0, Math.round((pagina.novos / lidos) * altura)) + "px";
+    coluna.children[1].style.height = Math.round(((lidos - pagina.novos) / lidos) * altura) + "px";
+    coluna.title = "Página " + pagina.pagina + ": " + pagina.novos + " novos, " + (pagina.lidos - pagina.novos) + " já salvos";
+  });
+}
+
+function aplicar(dado) {
+  document.body.classList.toggle("vivo", !!dado.rodando);
+  metas.salvos = dado.salvos || 0;
+  metas.novos = dado.novos_total || 0;
+  metas.repetidos = dado.repetidos_total || 0;
+  metas.paginas = dado.paginas_lidas || 0;
+  const ponto = document.getElementById("ponto");
+  ponto.className = "ponto " + (dado.rodando ? "ativo" : "parado");
+  document.getElementById("status").textContent = dado.rodando ? "coletando · " + (dado.hora || "") : "sem coleta ativa";
+  const fracao = dado.paginas ? dado.pagina / dado.paginas : 0;
+  document.getElementById("arco").style.strokeDashoffset = String(circunferencia * (1 - fracao));
+  document.getElementById("fio").style.width = (fracao * 100) + "%";
+  document.getElementById("pagina").textContent = dado.pagina || "0";
+  document.getElementById("de").textContent = dado.paginas ? "DE " + dado.paginas : "PÁGINA";
+  const indiceEstado = UFS.findIndex(([nome]) => nome === dado.estado);
+  [...trilho.children].forEach((el, indice) => {
+    el.className = "uf" + (indice < indiceEstado ? " feito" : indice === indiceEstado ? " agora" : "");
+  });
+  document.getElementById("nome-estado").textContent = dado.estado
+    ? (indiceEstado >= 0 ? (indiceEstado + 1) + " de 27 · " : "") + dado.estado
+    : "Aguardando o estado";
+  const detalhe = document.getElementById("detalhe");
+  detalhe.textContent = dado.detalhe || dado.mensagem || "";
+  detalhe.className = "detalhe" + (dado.tipo === "corte" ? " corte" : "");
+  document.getElementById("chip-sit").textContent = dado.situacao || "situação";
+  document.getElementById("chip-ritmo").textContent = "ritmo " + (dado.ritmo || "rápido");
+  document.getElementById("chip-erro").textContent = "erros " + (dado.erros || 0);
+  document.getElementById("chip-lista").textContent = dado.listados
+    ? dado.listados.toLocaleString("pt-BR") + " nesta busca"
+    : "nesta busca";
+  definirGrafico(dado.serie || []);
+  sincronizarBarras(dado.paginas_recentes || []);
+  sincronizarLog(dado.eventos || []);
+}
+
+const fonte = new EventSource("/eventos");
+fonte.onmessage = (msg) => aplicar(JSON.parse(msg.data));
+fonte.onerror = () => {
+  document.getElementById("status").textContent = "reconectando o painel";
+};
+</script>
+</body>
+</html>

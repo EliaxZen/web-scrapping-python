@@ -10,6 +10,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from webdriver_manager.chrome import ChromeDriverManager
 from tqdm import tqdm
 from distrito_federal_setor import setores
+from pathlib import Path
 import time
 
 def extrair_setor(titulo):
@@ -110,7 +111,9 @@ def scrape_imoveis(driver, num_clicks):
         driver.quit()
 
 def salvar_excel(dataframe):
-    dataframe.to_excel(r"C:\Users\galva\OneDrive\Documentos\GitHub\web-scrapping-com-python\thais_imobiliaria\thais_imobiliaria_aluguel.xlsx", index=False)
+    arquivo_saida = Path(__file__).resolve().parents[2] / "dados" / "thais_imobiliaria" / "thais_imobiliaria_aluguel.xlsx"
+    arquivo_saida.parent.mkdir(parents=True, exist_ok=True)
+    dataframe.to_excel(arquivo_saida, index=False)
 
 def main(num_clicks):
     driver = configurar_driver()

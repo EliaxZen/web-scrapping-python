@@ -1,0 +1,3 @@
+# Um endereço por linha. Linhas com # são ignoradas.
+# Exemplo: http://usuario:senha@ip:porta
+# Com esta lista vazia, a coleta usa o IP desta máquina.

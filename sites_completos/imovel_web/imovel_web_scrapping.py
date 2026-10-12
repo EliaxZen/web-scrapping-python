@@ -7,6 +7,7 @@ from distrito_federal_setor import setores
 import concurrent.futures
 import logging
 from random import randint, choice
+from pathlib import Path
 from typing import List, Dict
 
 # Configurações de logging
@@ -16,7 +17,7 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 TEMPO_ESPERA = 3  # Aumenta o tempo de espera entre requisições
 NUM_PAGINAS = 10
 URL_BASE = "https://www.imovelweb.com.br"
-ARQUIVO_SAIDA = r"C:\Users\galva\OneDrive\Documentos\GitHub\web-scrapping-com-python\base_de_dados_excel\imovel_web_data_base\imovel_web_aluguel_df_05_2024.xlsx"
+ARQUIVO_SAIDA = Path(__file__).resolve().parents[2] / "dados" / "imovel_web" / "imovel_web_aluguel_df_05_2024.xlsx"
 
 # Lista de User-Agents para rotação
 USER_AGENTS = [

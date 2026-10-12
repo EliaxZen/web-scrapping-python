@@ -6,6 +6,7 @@ import numpy as np
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from distrito_federal_setor import setores
+from pathlib import Path
 from tqdm import tqdm
 
 # Configuração de logging
@@ -140,7 +141,8 @@ def main():
     df_imovel['Tipo'] = df_imovel['Link'].apply(extrair_tipo)
 
     # Salvar DataFrame em um arquivo Excel
-    output_path = r'C:\Users\galva\OneDrive\Documentos\GitHub\web-scrapping-com-python\base_de_dados_excel\62_imoveis_data_base\df_imoveis_GO_aluguel_07_2024.xlsx'
+    output_path = Path(__file__).resolve().parents[2] / "dados" / "62_imoveis" / "df_imoveis_GO_aluguel_07_2024.xlsx"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     df_imovel.to_excel(output_path, index=False)
 
     logging.info(f'Dados salvos em {output_path}')

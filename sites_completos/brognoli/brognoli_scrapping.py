@@ -7,6 +7,7 @@ from bs4 import BeautifulSoup
 import pandas as pd
 import re
 import numpy as np
+from pathlib import Path
 import time
 
 inicio = time.time()
@@ -120,7 +121,9 @@ def extrair_setor(titulo):
 df_imovel['Setor'] = df_imovel['Título'].apply(extrair_setor)
 
 # Write DataFrame to Excel file
-df_imovel.to_excel(r'C:\Users\galva\OneDrive\Documentos\GitHub\web-scrapping-com-python\base_de_dados_excel\brognoli_data_base\brognoli_04_2024.xlsx', index=False)
+arquivo_saida = Path(__file__).resolve().parents[2] / "dados" / "brognoli" / "brognoli_04_2024.xlsx"
+arquivo_saida.parent.mkdir(parents=True, exist_ok=True)
+df_imovel.to_excel(arquivo_saida, index=False)
 fim = time.time()
 
 tempo_total_segundos = fim - inicio
