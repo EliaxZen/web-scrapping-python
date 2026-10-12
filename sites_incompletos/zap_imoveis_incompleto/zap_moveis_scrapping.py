@@ -21,9 +21,10 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 PASTA = Path(__file__).parent
-ARQUIVO_CSV = PASTA / "zapimoveis.csv"
-ARQUIVO_XLSX = PASTA / "zapimoveis.xlsx"
-ARQUIVO_FAIXAS = PASTA / "zap_faixas.json"
+DADOS = PASTA.parents[2] / "dados" / "zap"
+ARQUIVO_CSV = DADOS / "zapimoveis.csv"
+ARQUIVO_XLSX = DADOS / "zapimoveis.xlsx"
+ARQUIVO_FAIXAS = DADOS / "zap_faixas.json"
 
 LIMITE_POR_BUSCA = 1500
 TAMANHO_PAGINA = 24
@@ -173,7 +174,7 @@ def log(mensagem):
     linha = f"[{time.strftime('%H:%M:%S')}] {CONTEXTO} - {mensagem}"
     print(linha)
     try:
-        with (PASTA / "coleta.log").open("a", encoding="utf-8") as arquivo:
+        with (DADOS / "coleta.log").open("a", encoding="utf-8") as arquivo:
             arquivo.write(linha + "\n")
     except OSError:
         pass

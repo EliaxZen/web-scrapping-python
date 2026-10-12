@@ -5,8 +5,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 PASTA = Path(__file__).parent
-CSV = PASTA / "zapimoveis.csv"
-LOG_LOCAL = PASTA / "coleta.log"
+DADOS = PASTA.parents[2] / "dados" / "zap"
+CSV = DADOS / "zapimoveis.csv"
+LOG_LOCAL = DADOS / "coleta.log"
 TERMINAIS = Path(
     r"C:\Users\Administrator\.cursor\projects"
     r"\c-Users-Administrator-Documents-GitHub-web-scrapping-python\terminals"

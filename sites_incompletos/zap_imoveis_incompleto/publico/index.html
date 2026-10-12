@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Apresentação Zap</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --fundo: #0c1016;
+    --papel: #151b24;
+    --linha: rgba(226, 232, 240, 0.1);
+    --texto: #f3f6fa;
+    --mudo: #c5ced8;
+    --ambar: #a9c1ff;
+    --ok: #8ed4b4;
+    --barra: #8ea6e6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    overflow-x: hidden;
+    background:
+      radial-gradient(1000px 420px at 0% 0%, rgba(169, 193, 255, 0.14), transparent 55%),
+      var(--fundo);
+    color: var(--texto);
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+    font-size: clamp(17px, 1.15vw, 19px);
+    line-height: 1.5;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  header, main { width: min(1180px, calc(100% - 32px)); margin: 0 auto; }
+  header { padding: max(28px, env(safe-area-inset-top)) 0 8px; }
+  h1 {
+    margin: 0;
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+    font-size: clamp(34px, 4.6vw, 52px);
+    font-weight: 500;
+    letter-spacing: -0.035em;
+  }
+  .sub { color: var(--mudo); margin: 8px 0 0; max-width: 70ch; }
+  nav {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0 calc(50% - 50vw);
+    padding: 14px max(16px, env(safe-area-inset-left)) 14px max(16px, env(safe-area-inset-right));
+    background: rgba(12, 16, 22, 0.94);
+    -webkit-overflow-scrolling: touch;
+  }
+  nav::-webkit-scrollbar { height: 0; }
+  button.aba {
+    border: 1px solid var(--linha);
+    background: transparent;
+    color: var(--mudo);
+    border-radius: 999px;
+    padding: 10px 16px;
+    min-height: 44px;
+    font: 600 1rem/1.2 "IBM Plex Sans", "Segoe UI", sans-serif;
+    cursor: pointer;
+    flex: 0 0 auto;
+  }
+  button.aba.ativa { background: #243049; color: var(--texto); border-color: transparent; }
+  .painel { display: none; padding-bottom: 56px; }
+  .painel.ativa { display: block; }
+  .grade { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .cartao {
+    background: var(--papel);
+    border: 1px solid var(--linha);
+    border-radius: 18px;
+    padding: 18px 16px 16px;
+    min-width: 0;
+  }
+  .rotulo {
+    color: var(--mudo);
+    font-size: 0.95rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+  }
+  .numero {
+    font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(32px, 3.4vw, 44px);
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    margin-top: 4px;
+    overflow-wrap: anywhere;
+  }
+  h2 { margin: 0 0 6px; font-size: clamp(1.15rem, 2vw, 1.35rem); font-weight: 600; letter-spacing: -0.02em; }
+  .ajuda { color: var(--mudo); margin: 0 0 12px; font-size: 1rem; }
+  .moldura { position: relative; width: 100%; min-height: 220px; }
+  .tabela-rolagem { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  table { width: 100%; border-collapse: collapse; min-width: 640px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 12px 10px; border-bottom: 1px solid var(--linha); font-size: 0.98rem; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--mudo); font-weight: 600; }
+  .espaco { margin-top: 14px; }
+  @media (max-width: 1000px) {
+    .grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .colunas { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    header, main { width: min(1180px, calc(100% - 20px)); }
+    .grade { grid-template-columns: 1fr; }
+    .cartao { padding: 14px 12px; border-radius: 14px; }
+    h1 { letter-spacing: -0.02em; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Os imóveis do Zap</h1>
+  <p class="sub" id="sub">Carregando o recorte da coleta.</p>
+</header>
+<nav aria-label="Seções">
+  <button class="aba ativa" data-aba="geral">Visão geral</button>
+  <button class="aba" data-aba="precos">Preços</button>
+  <button class="aba" data-aba="imoveis">Imóveis</button>
+  <button class="aba" data-aba="lugares">Lugares</button>
+  <button class="aba" data-aba="anunciantes">Imobiliárias</button>
+</nav>
+<main>
+  <section class="painel ativa" id="geral">
+    <div class="grade" id="numeros"></div>
+    <div class="colunas espaco">
+      <article class="cartao">
+        <h2>Venda e aluguel</h2>
+        <p class="ajuda">Passe o cursor ou toque numa fatia para ver a quantidade e o percentual.</p>
+        <div class="moldura" style="height:280px"><canvas id="grafico-transacao"></canvas></div>
+      </article>
+      <article class="cartao">
+        <h2>Imóvel usado e lançamento</h2>
+        <p class="ajuda">Toque na legenda para esconder uma fatia.</p>
+        <div class="moldura" style="height:280px"><canvas id="grafico-anuncio"></canvas></div>
+      </article>
+    </div>
+  </section>
+  <section class="painel" id="precos">
+    <div class="colunas">
+      <article class="cartao">
+        <h2>Faixas de valor na venda</h2>
+        <p class="ajuda">Valor de venda do imóvel, separado do aluguel.</p>
+        <div class="moldura" id="caixa-faixa-venda"><canvas id="grafico-faixa-venda"></canvas></div>
+      </article>
+      <article class="cartao">
+        <h2>Faixas de valor no aluguel</h2>
+        <p class="ajuda">Valor mensal do aluguel.</p>
+        <div class="moldura" id="caixa-faixa-aluguel"><canvas id="grafico-faixa-aluguel"></canvas></div>
+      </article>
+    </div>
+    <article class="cartao espaco"><h2>Valores da venda</h2><div id="tabela-venda"></div></article>
+    <article class="cartao espaco"><h2>Valores do aluguel</h2><div id="tabela-aluguel"></div></article>
+  </section>
+  <section class="painel" id="imoveis">
+    <div class="colunas">
+      <article class="cartao">
+        <h2>Tipo do imóvel</h2>
+        <div class="moldura" id="caixa-tipo"><canvas id="grafico-tipo"></canvas></div>
+      </article>
+      <article class="cartao">
+        <h2>Quartos</h2>
+        <div class="moldura" id="caixa-quartos"><canvas id="grafico-quartos"></canvas></div>
+      </article>
+    </div>
+    <div class="colunas espaco">
+      <article class="cartao">
+        <h2>Suítes</h2>
+        <div class="moldura" id="caixa-suites"><canvas id="grafico-suites"></canvas></div>
+      </article>
+      <article class="cartao">
+        <h2>Banheiros</h2>
+        <div class="moldura" id="caixa-banheiros"><canvas id="grafico-banheiros"></canvas></div>
+      </article>
+    </div>
+    <div class="colunas espaco">
+      <article class="cartao">
+        <h2>Vagas de garagem</h2>
+        <div class="moldura" id="caixa-vagas"><canvas id="grafico-vagas"></canvas></div>
+      </article>
+      <article class="cartao">
+        <h2>Lazer e comodidades</h2>
+        <div class="moldura" id="caixa-amenidade"><canvas id="grafico-amenidade"></canvas></div>
+      </article>
+    </div>
+  </section>
+  <section class="painel" id="lugares">
+    <div class="colunas">
+      <article class="cartao">
+        <h2>Estados</h2>
+        <p class="ajuda">Toque num estado para ver as cidades.</p>
+        <div class="moldura" id="caixa-estado"><canvas id="grafico-estado"></canvas></div>
+      </article>
+      <article class="cartao">
+        <h2 id="titulo-cidades">Cidades</h2>
+        <div class="moldura" id="caixa-cidades"><canvas id="grafico-cidades"></canvas></div>
+      </article>
+    </div>
+    <article class="cartao espaco">
+      <h2>Bairros com mais imóveis</h2>
+      <div class="moldura" id="caixa-bairro"><canvas id="grafico-bairro"></canvas></div>
+    </article>
+  </section>
+  <section class="painel" id="anunciantes">
+    <article class="cartao">
+      <h2>Imobiliárias e corretores</h2>
+      <div class="moldura" id="caixa-anunciante"><canvas id="grafico-anunciante"></canvas></div>
+    </article>
+  </section>
+</main>
+<script>
+const graficos = {};
+let estadoAberto = null;
+const AMENIDADES = {
+  AIR_CONDITIONING: "Ar-condicionado",
+  AMERICAN_KITCHEN: "Cozinha americana",
+  BACKYARD: "Quintal",
+  BALCONY: "Varanda",
+  BARBECUE_GRILL: "Churrasqueira",
+  BICYCLE_RACK: "Bicicletário",
+  CABLE_TV: "TV a cabo",
+  CINEMA: "Cinema",
+  CLOSET: "Closet",
+  CONCIERGE_24H: "Portaria 24 horas",
+  COWORKING: "Coworking",
+  DECK: "Deck",
+  DINNER_ROOM: "Sala de jantar",
+  DISABLED_ACCESS: "Acesso para cadeirante",
+  ELEVATOR: "Elevador",
+  FIREPLACE: "Lareira",
+  FURNISHED: "Mobiliado",
+  GARDEN: "Jardim",
+  GATED_COMMUNITY: "Condomínio fechado",
+  GOURMET_BALCONY: "Varanda gourmet",
+  GOURMET_KITCHEN: "Cozinha gourmet",
+  GOURMET_SPACE: "Espaço gourmet",
+  GREEN_AREA: "Área verde",
+  GYM: "Academia",
+  HEATED_POOL: "Piscina aquecida",
+  HOME_OFFICE: "Escritório",
+  INTERNET_ACCESS: "Internet",
+  INTERCOM: "Interfone",
+  KITCHEN: "Cozinha",
+  LAUNDRY: "Lavanderia",
+  PARTY_HALL: "Salão de festas",
+  PETS_ALLOWED: "Aceita animais",
+  PLAYGROUND: "Playground",
+  POOL: "Piscina",
+  PRIVATE_POOL: "Piscina privativa",
+  SAUNA: "Sauna",
+  SERVICE_AREA: "Área de serviço",
+  SPORTS_COURT: "Quadra esportiva",
+  TENNIS_COURT: "Quadra de tênis"
+};
+
+Chart.defaults.color = "#d5dde6";
+Chart.defaults.borderColor = "rgba(226, 232, 240, 0.08)";
+Chart.defaults.font.family = '"IBM Plex Sans", "Segoe UI", sans-serif';
+Chart.defaults.font.size = 14;
+
+function inteiro(valor) {
+  return Number(valor || 0).toLocaleString("pt-BR");
+}
+function reais(valor) {
+  if (valor == null) return "—";
+  return Number(valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+}
+function metro(valor) {
+  if (valor == null) return "—";
+  return Number(valor).toLocaleString("pt-BR", { maximumFractionDigits: 0 }) + " m²";
+}
+function traduzir(nome) {
+  if (AMENIDADES[nome]) return AMENIDADES[nome];
+  if (nome === "Usado") return "Imóvel usado";
+  if (nome.includes("_")) return nome.toLowerCase().replaceAll("_", " ");
+  return nome;
+}
+function ordenarQuartos(itens) {
+  const ordem = { "1": 1, "2": 2, "3": 3, "4": 4, "5 ou mais": 5, "Não informado": 6, "Sem informação": 7 };
+  return itens.slice().sort((a, b) => (ordem[a.nome] || 9) - (ordem[b.nome] || 9));
+}
+function comodos(itens, um, varios) {
+  return ordenarQuartos(itens).map((item) => ({
+    nome: item.nome === "1" ? "1 " + um : (/^\d$/.test(item.nome) ? item.nome + " " + varios : item.nome),
+    total: item.total
+  }));
+}
+function dica(ctx) {
+  const bruto = ctx.parsed;
+  const valor = typeof bruto === "number" ? bruto : (bruto.x ?? bruto.y ?? 0);
+  const dados = ctx.dataset.data;
+  const soma = dados.reduce((acumulado, item) => acumulado + Number(item), 0);
+  const percentual = soma ? (valor / soma * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : "0";
+  return inteiro(valor) + " imóveis (" + percentual + "%)";
+}
+function opcoesBarra(aoClicar) {
+  return {
+    indexAxis: "y",
+    responsive: true,
+    maintainAspectRatio: false,
+    onClick: aoClicar,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: dica } }
+    },
+    scales: {
+      x: {
+        beginAtZero: true,
+        ticks: { callback: (valor) => inteiro(valor), maxRotation: 0, autoSkip: true },
+        title: { display: true, text: "Quantidade de imóveis" }
+      },
+      y: { ticks: { autoSkip: false } }
+    }
+  };
+}
+function altura(caixa, quantidade) {
+  const linha = window.innerWidth < 700 ? 34 : 30;
+  document.getElementById(caixa).style.height = Math.max(220, quantidade * linha + 56) + "px";
+}
+function barras(id, caixa, itens, aoClicar) {
+  altura(caixa, itens.length);
+  if (graficos[id]) graficos[id].destroy();
+  graficos[id] = new Chart(document.getElementById(id), {
+    type: "bar",
+    data: {
+      labels: itens.map((item) => traduzir(item.nome)),
+      datasets: [{
+        label: "Imóveis",
+        data: itens.map((item) => item.total),
+        backgroundColor: "#8ea6e6",
+        hoverBackgroundColor: "#a9c1ff",
+        borderRadius: 6,
+        maxBarThickness: 22
+      }]
+    },
+    options: opcoesBarra(aoClicar)
+  });
+}
+function rosca(id, itens) {
+  if (graficos[id]) graficos[id].destroy();
+  graficos[id] = new Chart(document.getElementById(id), {
+    type: "doughnut",
+    data: {
+      labels: itens.map((item) => traduzir(item.nome)),
+      datasets: [{
+        data: itens.map((item) => item.total),
+        backgroundColor: ["#8ea6e6", "#8ed4b4", "#a9c1ff", "#f0aaa4"],
+        borderColor: "#151b24",
+        borderWidth: 2
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: window.innerWidth < 700 ? "bottom" : "right" },
+        tooltip: { callbacks: { label: dica } }
+      }
+    }
+  });
+}
+function tabela(destino, bloco) {
+  const medidas = [
+    ["Valor", bloco.preco, reais],
+    ["Valor por m²", bloco.m2, reais],
+    ["Área privativa", bloco.area, metro],
+    ["Condomínio", bloco.condominio, reais],
+    ["IPTU", bloco.iptu, reais]
+  ].filter((item) => item[1]);
+  const alvo = document.getElementById(destino);
+  if (!medidas.length) {
+    alvo.innerHTML = "<p class='rotulo'>Ainda não há números neste grupo.</p>";
+    return;
+  }
+  const linhas = medidas.map(([nome, conta, formato]) => `
+    <tr>
+      <td>${nome}</td>
+      <td>${formato(conta.min)}</td>
+      <td>${formato(conta.p25)}</td>
+      <td>${formato(conta.mediana)}</td>
+      <td>${formato(conta.media)}</td>
+      <td>${formato(conta.p75)}</td>
+      <td>${formato(conta.max)}</td>
+    </tr>`).join("");
+  alvo.innerHTML = `<div class="tabela-rolagem"><table>
+    <thead><tr>
+      <th>Medida</th><th>Mínimo</th><th>Primeiro quartil</th><th>Mediana</th><th>Média</th><th>Terceiro quartil</th><th>Máximo</th>
+    </tr></thead>
+    <tbody>${linhas}</tbody>
+  </table></div>`;
+}
+function cartoes(dados) {
+  const venda = (dados.transacao.find((item) => item.nome === "Venda") || {}).total || 0;
+  const aluguel = (dados.transacao.find((item) => item.nome === "Aluguel") || {}).total || 0;
+  document.getElementById("numeros").innerHTML = [
+    ["Imóveis neste recorte", inteiro(dados.linhas)],
+    ["Venda", inteiro(venda)],
+    ["Aluguel", inteiro(aluguel)],
+    ["Mediana da venda", dados.venda.preco ? reais(dados.venda.preco.mediana) : "—"],
+    ["Mediana do aluguel", dados.aluguel.preco ? reais(dados.aluguel.preco.mediana) : "—"],
+    ["Vendas com valor", dados.venda.preco ? inteiro(dados.venda.preco.n) : "0"],
+    ["Aluguéis com valor", dados.aluguel.preco ? inteiro(dados.aluguel.preco.n) : "0"],
+    ["Tipos de imóvel", inteiro((dados.tipo || []).length)]
+  ].map(([rotulo, valor]) => `<article class="cartao"><div class="rotulo">${rotulo}</div><div class="numero">${valor}</div></article>`).join("");
+}
+function mostrarCidades(item) {
+  estadoAberto = item.nome;
+  document.getElementById("titulo-cidades").textContent = "Cidades de " + item.nome;
+  barras("grafico-cidades", "caixa-cidades", item.cidades || []);
+}
+function desenhar(dados) {
+  document.getElementById("sub").textContent = inteiro(dados.linhas) + " imóveis neste recorte, atualizado às " + dados.hora + ". Venda e aluguel ficam separados para a média não misturar os dois.";
+  cartoes(dados);
+  rosca("grafico-transacao", dados.transacao || []);
+  rosca("grafico-anuncio", dados.anuncio || []);
+  barras("grafico-faixa-venda", "caixa-faixa-venda", dados.venda.faixas || []);
+  barras("grafico-faixa-aluguel", "caixa-faixa-aluguel", dados.aluguel.faixas || []);
+  tabela("tabela-venda", dados.venda);
+  tabela("tabela-aluguel", dados.aluguel);
+  barras("grafico-tipo", "caixa-tipo", dados.tipo || []);
+  barras("grafico-quartos", "caixa-quartos", comodos(dados.quartos || [], "quarto", "quartos"));
+  barras("grafico-suites", "caixa-suites", comodos(dados.suites || [], "suíte", "suítes"));
+  barras("grafico-banheiros", "caixa-banheiros", comodos(dados.banheiros || [], "banheiro", "banheiros"));
+  barras("grafico-vagas", "caixa-vagas", comodos(dados.vagas || [], "vaga", "vagas"));
+  barras("grafico-amenidade", "caixa-amenidade", dados.amenidade || []);
+  window.__estados = dados.estado || [];
+  barras("grafico-estado", "caixa-estado", window.__estados, (evento, elementos) => {
+    if (!elementos.length) return;
+    mostrarCidades(window.__estados[elementos[0].index]);
+  });
+  if (!estadoAberto && window.__estados.length) estadoAberto = window.__estados[0].nome;
+  const aberto = window.__estados.find((item) => item.nome === estadoAberto) || window.__estados[0];
+  if (aberto) mostrarCidades(aberto);
+  barras("grafico-bairro", "caixa-bairro", (dados.bairro || []).filter((item) => item.nome !== "Não informado"));
+  barras("grafico-anunciante", "caixa-anunciante", dados.anunciante || []);
+}
+document.querySelectorAll("button.aba").forEach((botao) => {
+  botao.addEventListener("click", () => {
+    document.querySelectorAll("button.aba").forEach((item) => item.classList.remove("ativa"));
+    document.querySelectorAll(".painel").forEach((painel) => painel.classList.remove("ativa"));
+    botao.classList.add("ativa");
+    document.getElementById(botao.dataset.aba).classList.add("ativa");
+    requestAnimationFrame(() => Object.values(graficos).forEach((grafico) => grafico.resize()));
+  });
+});
+window.addEventListener("resize", () => {
+  Object.values(graficos).forEach((grafico) => grafico.resize());
+});
+async function ler() {
+  try {
+    const resposta = await fetch("/dados");
+    if (resposta.ok) return { aoVivo: true, dados: await resposta.json() };
+  } catch (erro) {}
+  const resposta = await fetch("dados.json");
+  return { aoVivo: false, dados: await resposta.json() };
+}
+async function atualizar() {
+  const pacote = await ler();
+  desenhar(pacote.dados);
+  return pacote.aoVivo;
+}
+atualizar().then((aoVivo) => {
+  if (aoVivo) setInterval(atualizar, 30000);
+});
+</script>
+</body>
+</html>
