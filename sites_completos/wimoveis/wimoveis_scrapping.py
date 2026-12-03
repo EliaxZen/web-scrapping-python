@@ -1,4 +1,3 @@
-from curses.ascii import alt
 import requests
 from bs4 import BeautifulSoup
 import pandas as pd

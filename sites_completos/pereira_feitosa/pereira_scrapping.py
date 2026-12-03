@@ -1,140 +1,66 @@
-from selenium import webdriver
-from selenium.webdriver.chrome.service import Service
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from webdriver_manager.chrome import ChromeDriverManager
+import json
 import logging
-import pandas as pd
 import re
+
+import pandas as pd
+import requests
 
 # Configuração do logging
 logging.basicConfig(level=logging.INFO)
 
-# Configurar o WebDriver utilizando o WebDriver Manager
-options = webdriver.ChromeOptions()
-options.add_argument('--headless')  # Para rodar o navegador em modo headless
-options.add_argument('--no-sandbox')
-options.add_argument('--disable-dev-shm-usage')
-service = Service(ChromeDriverManager().install())
-driver = webdriver.Chrome(service=service, options=options)
+# O site novo (Next.js) entrega os imóveis de cada página no payload self.__next_f
+url = "https://www.pereirafeitosa.com.br/venda?pagina={}"
+url_base = "https://www.pereirafeitosa.com.br"
+max_paginas = 100
 
-# URL do site
-url = "https://www.pereirafeitosa.com.br/imoveis/a-venda"
-driver.get(url)
-logging.info("Página carregada.")
 
-# Fechar mensagem de cookies se existir
-try:
-    cookies_button = WebDriverWait(driver, 10).until(
-        EC.element_to_be_clickable((By.CSS_SELECTOR, 'button.btn.btn-success'))
-    )
-    cookies_button.click()
-    logging.info("Mensagem de cookies fechada.")
-except Exception as e:
-    logging.error(f"Erro ao fechar a mensagem de cookies: {e}")
+def extrair_itens_pagina(pagina):
+    resposta = requests.get(url.format(pagina), timeout=30)
+    resposta.raise_for_status()
+    partes = re.findall(r'self\.__next_f\.push\(\[1,"(.*?)"\]\)</script>', resposta.text, re.S)
+    payload = ''.join(json.loads('"' + parte + '"') for parte in partes)
+    inicio = payload.find('"pages":[')
+    if inicio < 0:
+        return []
+    paginas, _ = json.JSONDecoder().raw_decode(payload, inicio + len('"pages":'))
+    return [item for p in paginas for item in (p.get('data') or {}).get('items', [])]
 
-# Lista para armazenar os dados dos imóveis
-dados_imoveis = []
 
-# Função para limpar valores numéricos
-def limpar_valor(valor):
-    if valor:
-        valor_limpo = re.sub(r'\D', '', valor)
-        return int(valor_limpo) if valor_limpo else 0
-    return 0
+def valor(medida):
+    return (medida or {}).get('value')
 
-# Função para extrair dados dos imóveis e adicionar ao DataFrame
-def extrair_dados_e_adicionar(dados_imoveis):
-    imoveis = driver.find_elements(By.CSS_SELECTOR, 'div.card.card-listing')
-    for imovel in imoveis:
+
+def extrair_dados_e_adicionar(itens, dados_imoveis):
+    for item in itens:
         try:
-            link = imovel.find_element(By.CSS_SELECTOR, 'a[href]').get_attribute('href')
-            preco = imovel.find_element(By.CSS_SELECTOR, 'div.info-left p span.h-money').text.strip()
-            titulo = imovel.find_element(By.CSS_SELECTOR, 'h2.card-title').text.strip()
-            endereco = imovel.find_element(By.CSS_SELECTOR, 'h3.card-text').text.strip()
-            descricao = imovel.find_element(By.CSS_SELECTOR, 'p.description.hidden-sm-down').text.strip()
-            detalhes = imovel.find_elements(By.CSS_SELECTOR, 'div.values div.value p')
-
-            # Inicializar variáveis com 0
-            quartos = suites = banheiros = vagas = area = 0
-
-            # Extrair detalhes baseado no texto ao lado do valor
-            for detalhe in detalhes:
-                valor = detalhe.find_element(By.CSS_SELECTOR, 'span.h-money').text.strip()
-                nome = detalhe.text.split('\n')[1].strip().lower()
-
-                if 'quartos' in nome:
-                    quartos = limpar_valor(valor)
-                elif 'suítes' in nome:
-                    suites = limpar_valor(valor)
-                elif 'banheiros' in nome:
-                    banheiros = limpar_valor(valor)
-                elif 'vagas' in nome:
-                    vagas = limpar_valor(valor)
-                elif 'm²' in nome:
-                    area = limpar_valor(valor)
-
-            preco = limpar_valor(preco)
-            
-            # Adicionar os dados extraídos à lista
+            contrato = (item.get('contracts') or [{}])[0]
+            preco_centavos = valor(contrato.get('price'))  # o site guarda o preço em centavos
+            endereco = item.get('address') or {}
             dados_imoveis.append({
-                'Link': link,
-                'Preço': preco,
-                'Título': titulo,
-                'Endereço': endereco,
-                'Descrição': descricao,
-                'Quartos': quartos,
-                'Suítes': suites,
-                'Banheiros': banheiros,
-                'Vagas': vagas,
-                'Área': area
+                'Link': url_base + item['url'],
+                'Preço': preco_centavos / 100 if preco_centavos else None,
+                'Título': item.get('title'),
+                'Endereço': ', '.join(p for p in (endereco.get('neighborhood'), endereco.get('city'), endereco.get('state')) if p),
+                'Descrição': item.get('description'),
+                'Quartos': item.get('bedrooms') or item.get('rooms'),  # "rooms" = salas em imóveis comerciais
+                'Suítes': item.get('suites'),
+                'Banheiros': item.get('bathrooms'),
+                'Vagas': item.get('garage'),
+                'Área': valor(item.get('usefulArea')) or valor(item.get('privateArea')) or valor(item.get('totalArea')),
             })
         except Exception as e:
             logging.error(f"Erro ao extrair dados do imóvel: {e}")
 
-# Inicializar o DataFrame
-df = pd.DataFrame()
 
-# Esperar carregar os imóveis e clicar no botão 'Ver mais' até carregar todos
-while True:
-    try:
-        # Aguardar que os imóveis sejam carregados
-        WebDriverWait(driver, 10).until(
-            EC.presence_of_all_elements_located((By.CSS_SELECTOR, 'div.card.card-listing'))
-        )
-        num_imoveis_antes = len(driver.find_elements(By.CSS_SELECTOR, 'div.card.card-listing'))
-        logging.info(f"Número de imóveis antes do clique: {num_imoveis_antes}")
-
-        # Tentar clicar no botão 'Ver mais'
-        ver_mais_button = WebDriverWait(driver, 10).until(
-            EC.element_to_be_clickable((By.CSS_SELECTOR, 'button.btn.btn-md.btn-primary.btn-next'))
-        )
-        ver_mais_button.click()
-        logging.info("Botão 'Ver mais' clicado.")
-        
-        # Esperar carregar os novos imóveis
-        WebDriverWait(driver, 10).until(
-            lambda d: len(d.find_elements(By.CSS_SELECTOR, 'div.card.card-listing')) > num_imoveis_antes
-        )
-        num_imoveis_depois = len(driver.find_elements(By.CSS_SELECTOR, 'div.card.card-listing'))
-        logging.info(f"Novos imóveis carregados: {num_imoveis_depois}")
-
-        # Extrair dados e adicionar ao DataFrame
-        extrair_dados_e_adicionar(dados_imoveis)
-        
-        # Atualizar o DataFrame incrementando os novos dados
-        df = pd.concat([df, pd.DataFrame(dados_imoveis)], ignore_index=True)
-
-        # Se não carregar mais imóveis, sair do loop
-        if num_imoveis_antes == num_imoveis_depois:
-            break
-    except Exception as e:
-        logging.error(f"Erro ao clicar no botão 'Ver mais': {e}")
+dados_imoveis = []
+for pagina in range(1, max_paginas + 1):
+    itens = extrair_itens_pagina(pagina)
+    logging.info(f"Página {pagina}: {len(itens)} imóveis")
+    if not itens:
         break
+    extrair_dados_e_adicionar(itens, dados_imoveis)
 
-# Fechar o WebDriver
-driver.quit()
+df = pd.DataFrame(dados_imoveis)
 
 # Verificar se dados foram extraídos
 if df.empty:

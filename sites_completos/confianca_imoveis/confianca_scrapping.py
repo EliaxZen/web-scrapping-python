@@ -31,41 +31,35 @@ def limpar_dados(dado):
     return re.sub(r'\D', '', dado)  # Remove todos os caracteres não numéricos
 
 # Função para extrair informações de um imóvel
+# As classes do site são CSS modules com hash que muda a cada deploy: buscar pelo prefixo do nome.
+# Os cards vêm em dois layouts (CardApartament e CardApartamentHorizontal), por isso o parse é pelo texto.
 def extrair_info(imovel):
     try:
-        link_tag = imovel.find_element(By.TAG_NAME, 'a')
-        link = "https://confiancaimoveisrs.com.br" + link_tag.get_attribute('href') if link_tag else None
+        links = imovel.find_elements(By.TAG_NAME, 'a')
+        if not links:  # o seletor por prefixo também pega o contêiner da lista, que não é um card
+            return None
+        link = links[0].get_attribute('href')  # já vem absoluto
+        texto = imovel.text
 
-        preco_tag = imovel.find_element(By.CLASS_NAME, 'CardApartament_price__K_2Hc')
-        preco = limpar_dados(preco_tag.text.strip().replace("Venda: ", "")) if preco_tag else None
+        precos = re.findall(r'R\$\s*([\d.]+)', texto)
+        preco = limpar_dados(precos[-1]) if precos else None  # com desconto, o último é o preço atual
 
-        tipo_imovel_tag = imovel.find_element(By.CLASS_NAME, 'CardApartament_txt__GzqRq')
-        tipo_imovel = tipo_imovel_tag.text.strip() if tipo_imovel_tag else None
+        tipo_imovel_tag = imovel.find_elements(By.CSS_SELECTOR, "[class*='CardApartament_txt'], [class*='_property_type']")
+        tipo_imovel = tipo_imovel_tag[0].text.strip() if tipo_imovel_tag else None
 
-        endereco_tag = imovel.find_element(By.CLASS_NAME, 'CardApartament_address__kQXZ9')
-        endereco = endereco_tag.text.strip() if endereco_tag else None
+        endereco_tag = imovel.find_elements(By.CSS_SELECTOR, "[class*='CardApartament_address'], [class*='_location_badge']")
+        endereco = endereco_tag[-1].text.strip() if endereco_tag else None  # no card horizontal o 1º badge é o tipo de negócio
 
-        detalhes = imovel.find_elements(By.CLASS_NAME, 'CardApartament_adjust_icons__ICKoT')
+        def numero(padrao):
+            achado = re.search(padrao, texto, re.IGNORECASE)
+            return int(achado.group(1)) if achado else 0
 
-        quartos = suites = banheiros = vagas = area = 0
-        for detalhe in detalhes:
-            titulo_detalhe = detalhe.get_attribute('title')
-            valor_detalhe_tag = detalhe.find_element(By.CLASS_NAME, 'CardApartament_margin__fwTb6')
-            valor_detalhe = valor_detalhe_tag.text.strip() if valor_detalhe_tag else ""
-
-            try:
-                if "Dormitórios" in titulo_detalhe:
-                    quartos_suites = re.findall(r'\d+', valor_detalhe)  # Encontra todos os números
-                    quartos = int(quartos_suites[0]) if quartos_suites else 0
-                    suites = int(quartos_suites[1]) if len(quartos_suites) > 1 else 0
-                elif "Banheiros" in titulo_detalhe:
-                    banheiros = int(limpar_dados(valor_detalhe))
-                elif "vagas" in titulo_detalhe.lower():
-                    vagas = int(limpar_dados(valor_detalhe))
-                elif "Área" in titulo_detalhe:
-                    area = limpar_dados(valor_detalhe)
-            except (IndexError, ValueError):
-                print(f"Erro ao processar detalhe: {titulo_detalhe}, {valor_detalhe}")
+        quartos = numero(r'(\d+)\s*Quartos?')
+        suites = numero(r'(\d+)\s*Su[íi]tes?')
+        banheiros = numero(r'(\d+)\s*Banheiros?')
+        vagas = numero(r'(\d+)\s*Vagas?')
+        area_achada = re.search(r'([\d.]+)(?:,\d+)?\s*m²', texto)
+        area = limpar_dados(area_achada.group(1)) if area_achada else 0
 
         return {
             'Link': link,
@@ -91,7 +85,7 @@ def scrape_vogelhaus(pages):
             time.sleep(3)  # Espera para garantir que a página carregue completamente
 
             # Selecionando todos os cards de imóveis
-            imoveis_divs = driver.find_elements(By.CLASS_NAME, 'ListPiecesProperties_card__a5gsY')
+            imoveis_divs = driver.find_elements(By.CSS_SELECTOR, "[class*='ListPiecesProperties_card']")
             print(f"Número de imóveis encontrados na página {page}: {len(imoveis_divs)}")
 
             for imovel in imoveis_divs:

@@ -2,6 +2,7 @@ import requests
 from bs4 import BeautifulSoup
 import pandas as pd
 import re
+import json
 import time
 import logging
 from tqdm import tqdm
@@ -15,7 +16,7 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 
 BASE_URL = 'https://loft.com.br'
 SEARCH_URL = BASE_URL + '/venda/imoveis/sp/sao-paulo?pagina={}'
-HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.3'}
+HEADERS = {}  # o User-Agent falso de Chrome 58 passou a receber 403
 
 MAX_RETRIES = 3
 
@@ -23,7 +24,8 @@ MAX_RETRIES = 3
 def clean_numeric_columns(df: pd.DataFrame, columns: List[str]) -> pd.DataFrame:
     """Remove non-numeric characters and converts columns to numeric."""
     for column in columns:
-        df[column] = df[column].str.replace(r'\D', '', regex=True)
+        if not pd.api.types.is_numeric_dtype(df[column]):
+            df[column] = df[column].astype(str).str.replace(r'\D', '', regex=True)
         df[column] = pd.to_numeric(df[column], errors='coerce')
     return df
 
@@ -41,27 +43,28 @@ def extract_data_from_page(page_url: str) -> List[Dict]:
     else:
         return []
 
+    # O site passou a entregar os anúncios no JSON do Next.js (__NEXT_DATA__)
     soup = BeautifulSoup(response.content, 'html.parser')
-    properties = soup.find_all('a', class_='MuiButtonBase-root MuiCardActionArea-root jss319')
+    script = soup.find('script', id='__NEXT_DATA__')
+    if not script:
+        return []
+    queries = json.loads(script.string)['props']['pageProps']['dehydratedState']['queries']
+    listings = next((q['state']['data']['listings'] for q in queries
+                     if isinstance(q['state'].get('data'), dict) and 'listings' in q['state']['data']), [])
     data = []
 
-    for prop in properties:
+    for item in listings:
         try:
-            link = BASE_URL + prop['href'] if prop.get('href') else None
-            property_type = prop.find('span', id='property-type').text if prop.find('span', id='property-type') else None
-            price = prop.find('div', class_='jss363').find('span').text if prop.find('div', class_='jss363') and prop.find('div', class_='jss363').find('span') else None
-            address = prop.find('h2', class_='MuiTypography-root jss203 jss181 jss194 jss368 MuiTypography-body1 MuiTypography-noWrap').text if prop.find('h2', class_='MuiTypography-root jss203 jss181 jss194 jss368 MuiTypography-body1 MuiTypography-noWrap') else None
-            
-            area = None
-            bedrooms = None
-            parking_spaces = None
-
-            details = prop.find_all('div', class_='jss369')
-
-            if len(details) >= 3:
-                area = details[0].find('span').text if details[0].find('span') else None
-                bedrooms = details[1].find('span').text if details[1].find('span') else None
-                parking_spaces = details[2].find('span').text if details[2].find('span') else None
+            prop = item['listing']
+            href = re.search(rf'href="(/imovel/[^"]*/{prop["id"]}[^"]*)"', response.text)
+            link = BASE_URL + href.group(1) if href else None
+            property_type = prop.get('homeType')
+            price = prop.get('price')
+            endereco = prop.get('address') or {}
+            address = ', '.join(p for p in (endereco.get('streetName'), endereco.get('neighborhood')) if p) or None
+            area = prop.get('area')
+            bedrooms = prop.get('bedrooms')
+            parking_spaces = prop.get('parkingSpots')
 
             data.append({
                 'Link': link,
@@ -72,7 +75,7 @@ def extract_data_from_page(page_url: str) -> List[Dict]:
                 'Quartos': bedrooms,
                 'Vagas': parking_spaces
             })
-        except AttributeError as e:
+        except (AttributeError, KeyError, TypeError) as e:
             logging.error(f"Error extracting property data: {e}")
             continue
 

@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 PASTA = Path(__file__).parent
-DADOS = PASTA.parents[2] / "dados" / "zap"
+DADOS = PASTA.parents[1] / "dados" / "zap"
 CSV = DADOS / "zapimoveis.csv"
 LOG_LOCAL = DADOS / "coleta.log"
 TERMINAIS = Path(

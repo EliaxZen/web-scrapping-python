@@ -42,13 +42,13 @@ def extrair_informacoes(imovel):
         endereco = endereco_codigo.find_element(By.CLASS_NAME, "card-text").text.strip()
         codigo = endereco_codigo.find_element(By.CLASS_NAME, "preco-cond-card").text.strip().replace("Código. ", "")
         
-        preco_str = imovel.find_element(By.CLASS_NAME, "preco-imovel-card").text.strip().replace("R$", "").replace(".", "").replace(",", "").strip()
+        preco_str = imovel.find_element(By.CLASS_NAME, "preco-imovel-card").text.strip().replace("R$", "").split(",")[0].replace(".", "").strip()  # "3.500,00" -> 3500
         if not preco_str:
             logging.warning(f"Imóvel sem preço encontrado: {titulo}")
             return None
         
         area_str = imovel.find_elements(By.CLASS_NAME, "container-icon")[0].text.strip()
-        area = float(re.sub(r'[^\d.]', '', area_str.replace(" m²", ""))) if area_str else 0
+        area = float(re.sub(r'[^\d,]', '', area_str.replace(" m²", "")).replace(",", ".")) if area_str else 0  # "62,00 m²"
         
         quartos_str = imovel.find_elements(By.CLASS_NAME, "container-icon")[1].text.strip()
         quartos = int(re.sub(r'[^\d]', '', quartos_str.replace(" quartos", ""))) if quartos_str else 0

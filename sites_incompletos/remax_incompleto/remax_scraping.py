@@ -6,68 +6,17 @@ from selenium.webdriver.support import expected_conditions as EC
 from webdriver_manager.chrome import ChromeDriverManager
 import pandas as pd
 import time
-import random
-import requests
 
-# Lista de agentes de usuário
-user_agents = [
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.1.2 Safari/605.1.15',
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:89.0) Gecko/20100101 Firefox/89.0'
-]
-
-# Lista de proxies (adicione seus proxies aqui)
-proxy_list = [
-    'http://proxy1.example.com:8080',
-    'http://proxy2.example.com:8080',
-    # Adicione mais proxies conforme necessário
-]
-
-# Função para verificar se o proxy está funcionando
-def verificar_proxy(proxy):
-    url = 'http://www.google.com'
-    proxies = {
-        'http': proxy,
-        'https': proxy,
-    }
-    try:
-        response = requests.get(url, proxies=proxies, timeout=5)
-        if response.status_code == 200:
-            return True
-    except Exception as e:
-        print(f"Proxy {proxy} falhou: {e}")
-    return False
-
-# Escolher um proxy funcional
-proxy = None
-for p in proxy_list:
-    if verificar_proxy(p):
-        proxy = p
-        break
-
-if proxy is None:
-    print("Nenhum proxy funcional encontrado. Por favor, atualize a lista de proxies.")
-    exit()
-
-# Configurar o driver do Selenium
+# Configurar o driver do Selenium (o site novo carrega sem proxy)
 service = ChromeService(executable_path=ChromeDriverManager().install())
 options = webdriver.ChromeOptions()
 options.add_argument('--headless')  # Executar em modo headless
 options.add_argument('--no-sandbox')
 options.add_argument('--disable-dev-shm-usage')
-options.add_argument('--disable-blink-features=AutomationControlled')  # Desabilitar controle de automação do Blink
-options.add_argument(f'user-agent={random.choice(user_agents)}')
-options.add_argument(f'--proxy-server={proxy}')  # Adicionar proxy funcional
-
-# Evitar detecção como bot
-options.add_experimental_option("excludeSwitches", ["enable-automation"])
-options.add_experimental_option('useAutomationExtension', False)
-
 driver = webdriver.Chrome(service=service, options=options)
-driver.execute_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
 
-# URL inicial
-url = 'https://www.remax.com.br/PublicListingList.aspx#mode=gallery&tt=261&cur=BRL&sb=MostRecent&page=1&sc=55&pm=9523&lsgeo=0,9523,0,0&sid=ba6197c6-fb1d-43a8-898e-635b72029ea5'
+# URL inicial: venda (TransactionTypeUID=261) no estado de São Paulo (Province=9523)
+url = 'https://www.remax.com.br/listings?Province=9523&ProvinceNM=9523-S%C3%A3o+Paulo&ListingClass=-1&TransactionTypeUID=261'
 driver.get(url)
 
 lista_de_imoveis = []
@@ -75,45 +24,45 @@ lista_de_imoveis = []
 # Definir o número de páginas para processar
 num_paginas = 9
 
+
+def atributo(imovel, rotulo):
+    # Atributos vêm como aria-label: "Dormitórios: 4", "Banheiros: 4", "Ambientes Totais 11", "Área M² 300,30"
+    elementos = imovel.find_elements(By.CSS_SELECTOR, f'[aria-label^="{rotulo}"] p')
+    return elementos[0].get_attribute('textContent').strip() if elementos else None
+
+
+def texto(imovel, testid):
+    elementos = imovel.find_elements(By.CSS_SELECTOR, f'[data-testid="{testid}"]')
+    return elementos[0].text.strip() if elementos else None
+
+
 for pagina in range(1, num_paginas + 1):
     print(f'Processando página: {pagina}')
-    
+
     try:
         # Esperar os imóveis carregarem
-        WebDriverWait(driver, 10).until(
-            EC.presence_of_element_located((By.CLASS_NAME, 'gallery-item-container'))
+        WebDriverWait(driver, 15).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, 'div.listing-card'))
         )
-        
+        time.sleep(3)  # a lista é renderizada de novo logo após carregar (evita stale element)
+
         # Coletar os imóveis da página
-        imoveis = driver.find_elements(By.CLASS_NAME, 'gallery-item-container')
-        
+        imoveis = driver.find_elements(By.CSS_SELECTOR, 'div.listing-card')
+        primeiro_link = None
+
         for imovel in imoveis:
             try:
-                # Link do imóvel
-                link_elem = imovel.find_element(By.CSS_SELECTOR, 'div.gallery-title a')
-                link = 'https://www.remax.com.br' + link_elem.get_attribute('href')
-                titulo = link_elem.get_attribute('title')
-                
-                # Preço do imóvel
-                preco_elem = imovel.find_element(By.CSS_SELECTOR, 'span.gallery-price-main a.proplist_price')
-                preco = preco_elem.text.strip() if preco_elem else None
-
-                # Tipo do imóvel
-                tipo_imovel_elem = imovel.find_element(By.CSS_SELECTOR, 'div.gallery-transtype span')
-                tipo_imovel = tipo_imovel_elem.text.strip() if tipo_imovel_elem else None
-
-                # Área, Dormitórios, Banheiros e Ambientes Totais
-                area_elem = imovel.find_element(By.XPATH, ".//img[@src='/common/images/2019/Sq-meter.svg']/following-sibling::span[@class='gallery-attr-item-value']")
-                area = area_elem.text.strip() if area_elem else None
-
-                quartos_elem = imovel.find_element(By.XPATH, ".//img[@src='/common/images/2019/bedrooms.svg']/following-sibling::span[@class='gallery-attr-item-value']")
-                quartos = quartos_elem.text.strip() if quartos_elem else None
-
-                banheiros_elem = imovel.find_element(By.XPATH, ".//img[@src='/common/images/2019/bathrooms.svg']/following-sibling::span[@class='gallery-attr-item-value']")
-                banheiros = banheiros_elem.text.strip() if banheiros_elem else None
-
-                ambientes_totais_elem = imovel.find_element(By.XPATH, ".//img[@src='/common/images/2019/total-rooms.svg']/following-sibling::span[@class='gallery-attr-item-value']")
-                ambientes_totais = ambientes_totais_elem.text.strip() if ambientes_totais_elem else None
+                link = imovel.find_element(By.CSS_SELECTOR, 'a[data-testid="listing-card-info-link"]').get_attribute('href')
+                primeiro_link = primeiro_link or link
+                tipo_imovel = texto(imovel, 'listing-card-property-type')
+                endereco = texto(imovel, 'listing-card-address')
+                titulo = f'{tipo_imovel} - {endereco}'
+                preco = texto(imovel, 'card-first-price')
+                area = atributo(imovel, 'Área')
+                area = area.split(',')[0] if area else None  # "300,30" -> 300
+                quartos = atributo(imovel, 'Dormitórios')
+                banheiros = atributo(imovel, 'Banheiros')
+                ambientes_totais = atributo(imovel, 'Ambientes Totais')
 
                 # Adicionando informações na lista de imóveis
                 lista_de_imoveis.append([
@@ -123,13 +72,16 @@ for pagina in range(1, num_paginas + 1):
             except Exception as e:
                 print(f"Erro ao processar imóvel: {e}")
 
-        # Clicar no botão para a próxima página
-        next_button = driver.find_element(By.CSS_SELECTOR, f'a.ajax-page-link[data-page="{pagina + 1}"]')
-        next_button.click()
-        
-        # Esperar um pouco para garantir que a próxima página foi carregada
-        time.sleep(5)
-        
+        if pagina == num_paginas:
+            break
+
+        # Clicar no botão para a próxima página e esperar a lista mudar
+        next_button = driver.find_element(By.CSS_SELECTOR, 'button[aria-label="Go to next page"]')
+        driver.execute_script("arguments[0].click();", next_button)
+        WebDriverWait(driver, 15).until(
+            lambda d: d.find_element(By.CSS_SELECTOR, 'a[data-testid="listing-card-info-link"]').get_attribute('href') != primeiro_link
+        )
+
     except Exception as e:
         print(f"Erro ao processar página {pagina}: {e}")
         break

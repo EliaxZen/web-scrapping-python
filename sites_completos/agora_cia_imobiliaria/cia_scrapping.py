@@ -19,7 +19,7 @@ driver = webdriver.Chrome(service=Service(ChromeDriverManager().install()), opti
 
 # Função para limpar e converter valores numéricos
 def clean_numeric(value):
-    return float(re.sub(r'[^\d]', '', value)) if value else 0
+    return float(re.sub(r'[^\d]', '', value.split(',')[0]) or 0) if value else 0  # "R$ 850.000,00" -> 850000
 
 # Variável para definir o número de páginas a serem iteradas
 num_pages = 119  # Defina o número de páginas que deseja iterar
@@ -48,7 +48,7 @@ for page_number in range(1, num_pages + 1):
     soup = BeautifulSoup(driver.page_source, 'html.parser')
 
     # Seleção de todos os imóveis na página
-    properties = soup.find_all('div', class_='card shadow-hover-5 bg-white shadow-lg-4 zoomIn animated')
+    properties = soup.select('div.card.shadow-hover-5')  # classes de animação (zoomIn animated) nem sempre presentes
 
     # Verificação de imóveis na página
     if not properties:

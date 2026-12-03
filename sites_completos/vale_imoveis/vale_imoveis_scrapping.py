@@ -34,35 +34,33 @@ def aceitar_cookies(driver):
         pass
 
 def extrair_dados_imovel(elemento_imovel):
+    # Layout novo do site (Imoview): cards ".card_imovel_style" dentro de um <a>
     try:
-        link = elemento_imovel.get_attribute("href")
-        tipo = elemento_imovel.find_element(By.CSS_SELECTOR, ".card-with-buttons__title").text
-        endereco = elemento_imovel.find_element(By.CSS_SELECTOR, ".card-with-buttons__heading").text
+        link = elemento_imovel.find_element(By.XPATH, "./ancestor::a").get_attribute("href")
+        tipo = elemento_imovel.find_element(By.CLASS_NAME, "card-title").text
+        endereco = elemento_imovel.find_element(By.CSS_SELECTOR, ".container-endereco .card-text").text
 
-        partes_endereco = endereco.split(" - ")
-        bairro, cidade, estado = partes_endereco if len(partes_endereco) == 3 else (None, None, None)
+        partes_endereco = [parte.strip() for parte in endereco.split("|")]
+        bairro, cidade = partes_endereco if len(partes_endereco) == 2 else (endereco, None)
+        estado = "TO"
 
-        lista_info = elemento_imovel.find_elements(By.CSS_SELECTOR, "ul > li")
         area = quartos = suites = banheiros = vagas = None
-        for info in lista_info:
-            texto = info.text.lower()
+        for info in elemento_imovel.find_elements(By.CLASS_NAME, "container-icon"):
+            texto = info.get_attribute("textContent").lower()
+            numero = re.search(r'[\d.,]+', texto)
+            valor = numero.group().replace(".", "").split(",")[0] if numero else 0
             if 'm²' in texto:
-                area = re.search(r'\d+', texto)
-                area = area.group() if area else 0
+                area = valor
             elif 'quarto' in texto:
-                quartos = re.search(r'\d+', texto)
-                quartos = quartos.group() if quartos else 0
+                quartos = valor
             elif 'suíte' in texto:
-                suites = re.search(r'\d+', texto)
-                suites = suites.group() if suites else 0
-            elif 'banheiro' in texto:
-                banheiros = re.search(r'\d+', texto)
-                banheiros = banheiros.group() if banheiros else 0
+                suites = valor
+            elif 'banho' in texto or 'banheiro' in texto:
+                banheiros = valor
             elif 'vaga' in texto:
-                vagas = re.search(r'\d+', texto)
-                vagas = vagas.group() if vagas else 0
+                vagas = valor
 
-        preco_elemento = elemento_imovel.find_element(By.CSS_SELECTOR, ".card-with-buttons__value")
+        preco_elemento = elemento_imovel.find_element(By.CLASS_NAME, "preco-imovel-card")
         preco = re.search(r'\d+', preco_elemento.text.replace(".", "").replace(",", "."))
         preco = preco.group() if preco else 0
 
@@ -83,42 +81,33 @@ def extrair_dados_imovel(elemento_imovel):
         logging.error(f"Erro ao extrair dados do imóvel: {e}")
         return None
 
-def clicar_ver_mais(driver):
-    try:
-        botao_ver_mais = WebDriverWait(driver, 10).until(
-            EC.element_to_be_clickable((By.CSS_SELECTOR, ".btn.btn-md.btn-primary.btn-next"))
-        )
-        actions = ActionChains(driver)
-        actions.move_to_element(botao_ver_mais).click().perform()
-        time.sleep(1)
-        return True
-    except (NoSuchElementException, TimeoutException):
-        return False
-
-def carregar_todos_os_imoveis(driver):
-    while True:
-        if not clicar_ver_mais(driver):
-            logging.info("Botão 'Ver mais' não encontrado ou não clicável. Carregamento completo.")
-            break
-
-def extrair_imoveis(driver, url):
-    driver.get(url)
-    aceitar_cookies(driver)
-    
-    carregar_todos_os_imoveis(driver)
-    
-    elementos_imoveis = driver.find_elements(By.CSS_SELECTOR, "a.card-with-buttons.borderHover")
-    logging.info(f"Encontrados {len(elementos_imoveis)} elementos de imóveis na página.")
-    
+def extrair_imoveis(driver, url, max_paginas=200):
     imoveis = []
-    for elemento_imovel in tqdm(elementos_imoveis, desc=f"Extraindo imóveis de {url}", unit="imóvel"):
-        dados = extrair_dados_imovel(elemento_imovel)
-        if dados:
-            imoveis.append(dados)
+    links_vistos = set()
+    for pagina in range(1, max_paginas + 1):
+        driver.get(f"{url}?&pagina={pagina}")
+        if pagina == 1:
+            aceitar_cookies(driver)
+        try:
+            WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.CLASS_NAME, "card_imovel_style")))
+        except TimeoutException:
+            break
+        elementos_imoveis = driver.find_elements(By.CLASS_NAME, "card_imovel_style")
+        logging.info(f"Página {pagina}: {len(elementos_imoveis)} imóveis.")
+
+        novos = 0
+        for elemento_imovel in tqdm(elementos_imoveis, desc=f"Extraindo imóveis da página {pagina}", unit="imóvel"):
+            dados = extrair_dados_imovel(elemento_imovel)
+            if dados and dados["Link"] not in links_vistos:
+                links_vistos.add(dados["Link"])
+                imoveis.append(dados)
+                novos += 1
+        if not novos:  # página vazia ou repetida: acabou a listagem
+            break
 
     return imoveis
 
-url = "https://www.valeimoveisto.com.br/imoveis/para-alugar"
+url = "https://www.valeimoveisto.com.br/aluguel/"
 
 driver = configurar_driver()
 

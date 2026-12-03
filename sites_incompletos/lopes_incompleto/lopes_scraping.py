@@ -12,56 +12,40 @@ for pagina in range(1, 10):
     conteudo = resposta.content
 
     site = BeautifulSoup(conteudo, 'html.parser')
-    imoveis = site.findAll('div', attrs={'class': 'card ng-star-inserted'})
+    imoveis = site.select('div.card')  # layout novo: classes sem "ng-star-inserted" e sem ícones lps-icon-*
 
     for imovel in imoveis:
         try:
-            # Link do imóvel
             link_elem = imovel.find('a')
             link = 'https://www.lopes.com.br' + link_elem['href']
-            print(f"Link: {link}")  # Debug statement
-
-            # Verificar se o link já foi processado
             if link in links_processados:
                 continue
 
-            # Título do imóvel
-            titulo = link_elem.find('img')['alt']
-            print(f"Título: {titulo}")  # Debug statement
-
-            # Preço do imóvel
-            preco_elem = imovel.find('h4', class_='card__price ng-star-inserted')
-            preco = preco_elem.text.strip() if preco_elem else None
-            print(f"Preço: {preco}")  # Debug statement
-
-            # Tipo do imóvel
-            tipo_imovel_elem = imovel.find('p', class_='card__type ng-star-inserted')
+            img = link_elem.find('img', alt=True)
+            tipo_imovel_elem = imovel.find('h2', class_='type')
             tipo_imovel = tipo_imovel_elem.text.strip() if tipo_imovel_elem else None
-            print(f"Tipo Imóvel: {tipo_imovel}")  # Debug statement
+            titulo = (img['alt'] if img else None) or tipo_imovel
 
-            # Localização do imóvel
-            localizacao_elems = imovel.find_all('p', class_='card__location')
-            localizacao = ", ".join([loc.text.strip() for loc in localizacao_elems])
-            print(f"Localização: {localizacao}")  # Debug statement
+            preco_elem = imovel.find('p', class_='price')
+            preco = preco_elem.text.strip() if preco_elem else None
 
-            # Área, Dormitórios, Banheiros e Garagens
-            area_elem = imovel.find('lps-icon-ruler').find_next('div', class_='attributes__value')
-            area = area_elem.text.strip().replace('m²', '') if area_elem else None
-            print(f"Área: {area}")  # Debug statement
+            localizacao_elem = imovel.find('span', class_='location')
+            localizacao = localizacao_elem.text.strip() if localizacao_elem else None
 
-            quartos_elem = imovel.find('lps-icon-bed').find_next('div', class_='attributes__value')
-            quartos = quartos_elem.text.strip() if quartos_elem else None
-            print(f"Quartos: {quartos}")  # Debug statement
+            # Atributos: "128m²", "3 quartos", "3 banheiros", "1 vaga"
+            area = quartos = banheiros = garagens = None
+            atributos = imovel.find('ul', class_='attributes')
+            for item in atributos.find_all('li') if atributos else []:
+                texto = item.text.strip().lower()
+                if 'm²' in texto:
+                    area = texto.replace('m²', '')
+                elif 'quarto' in texto:
+                    quartos = texto
+                elif 'banheiro' in texto:
+                    banheiros = texto
+                elif 'vaga' in texto:
+                    garagens = texto
 
-            banheiros_elem = imovel.find('lps-icon-sink').find_next('div', class_='attributes__value')
-            banheiros = banheiros_elem.text.strip() if banheiros_elem else None
-            print(f"Banheiros: {banheiros}")  # Debug statement
-
-            garagens_elem = imovel.find('lps-icon-car').find_next('div', class_='attributes__value')
-            garagens = garagens_elem.text.strip() if garagens_elem else None
-            print(f"Garagens: {garagens}")  # Debug statement
-
-            # Adicionando informações na lista de imóveis
             lista_de_imoveis.append([
                 titulo, link, preco, tipo_imovel, localizacao, area, quartos, banheiros, garagens
             ])

@@ -38,9 +38,9 @@ def click_ver_mais(driver, times):
     for _ in tqdm(range(times), desc="Clicando no botão 'Ver mais'"):
         try:
             ver_mais_button = WebDriverWait(driver, 10).until(
-                EC.element_to_be_clickable((By.CSS_SELECTOR, "div.pagination-cell button.btn-next"))
+                EC.element_to_be_clickable((By.CSS_SELECTOR, "div.pagination-cell .btn-next"))
             )
-            ver_mais_button.click()
+            driver.execute_script("arguments[0].click();", ver_mais_button)  # banner de cookies cobre o botão
             time.sleep(2)
             logging.info("Botão 'Ver mais' clicado.")
         except Exception as e:
@@ -55,7 +55,7 @@ def extract_property_data(driver):
     
     for prop in tqdm(properties, desc="Extraindo dados dos imóveis"):
         try:
-            link = f"https://www.inov9imoveis.com.br{prop.get_attribute('href')}"
+            link = prop.get_attribute('href')  # Selenium já devolve a URL absoluta
             logging.info(f"Link: {link}")
         except Exception as e:
             link = ""

@@ -18,7 +18,6 @@ from datetime import datetime
 import time
 import re
 from bs4 import BeautifulSoup
-import requests
 
 # Configuração do logger
 logging.basicConfig(
@@ -70,21 +69,23 @@ def carregar_pagina(driver: webdriver.Chrome, url: str) -> bool:
     return False
 
 
-def clicar_no_proximo(driver: webdriver.Chrome) -> bool:
-    """Clica no botão 'Próximo' para ir para a próxima página."""
-    try:
-        botao_proximo = WebDriverWait(driver, 10).until(
-            EC.presence_of_element_located((By.ID, "proximo"))
-        )
-        driver.execute_script("arguments[0].scrollIntoView(true);", botao_proximo)
-        WebDriverWait(driver, 10).until(
-            EC.element_to_be_clickable(botao_proximo)
-        ).click()
-        time.sleep(random.uniform(2, 4))  # Delay para evitar bloqueios
-        return True
-    except (TimeoutException, NoSuchElementException, ElementClickInterceptedException):
-        logger.info("Botão 'Próximo' não encontrado ou sem mais páginas.")
+def clicar_no_proximo(driver: webdriver.Chrome, proxima: int) -> bool:
+    """Clica no botão com o número da próxima página (a paginação é feita no navegador)."""
+    botoes = driver.find_elements(By.XPATH, f"//button[normalize-space()='{proxima}']")
+    if not botoes:
+        logger.info("Botão da próxima página não encontrado ou sem mais páginas.")
         return False
+    primeiro_antes = driver.find_element(By.CSS_SELECTOR, "article a[href*='/imovel/']").get_attribute("href")
+    driver.execute_script("arguments[0].click();", botoes[0])
+    try:
+        WebDriverWait(driver, 15).until(
+            lambda d: d.find_element(By.CSS_SELECTOR, "article a[href*='/imovel/']").get_attribute("href") != primeiro_antes
+        )
+    except (TimeoutException, NoSuchElementException):
+        logger.info("A lista não mudou depois do clique. Fim das páginas.")
+        return False
+    time.sleep(random.uniform(1, 2))
+    return True
 
 
 def processar_pagina(driver: webdriver.Chrome, categoria: str, tipo_transacao: str):
@@ -103,7 +104,7 @@ def processar_pagina_html(conteudo_html, categoria, tipo_transacao):
     resultados = []
     try:
         soup = BeautifulSoup(conteudo_html, "html.parser")
-        elementos = soup.select("div.col-xs-12.col-sm-6.col-lg-4.grid-offer-col")
+        elementos = [a for a in soup.select("article") if a.select_one("a[href*='/imovel/']")]
         for elemento in elementos:
             informacoes = extrair_informacoes_imovel_html(
                 elemento, categoria, tipo_transacao
@@ -126,26 +127,30 @@ def normalizar_numero(valor):
 
 
 def extrair_informacoes_imovel_html(elemento, categoria, tipo_transacao):
-    """Extrai informações de um imóvel a partir do BeautifulSoup."""
-    try:
-        titulo = elemento.select_one("h2.grid-offer-title").text.strip()
-        descricao = elemento.select_one("p.grid-descricao-imovel").text.strip()
-        preco_texto = elemento.select_one("div.grid-price").text.strip()
-        area_texto = elemento.select_one("div.type-anuncio-destak-novo p").text.strip()
-        link = elemento.select_one("a")["href"]
+    """Extrai informações de um card <article> do layout novo.
 
-        preco = normalizar_numero(preco_texto)
-        area = normalizar_numero(area_texto)
+    Linhas do card: tipo, local, transação, nome do edifício, "12.807,00 m²", "R$ 45,00/m² locação".
+    """
+    try:
+        linhas = [linha for linha in elemento.get_text("\n", strip=True).split("\n") if linha]
+        texto = " ".join(linhas)
+        area_achada = re.search(r"([\d.]+,?\d*)\s*m²", texto)
+        preco_achado = re.search(r"R\$\s*([\d.]+,?\d*)(\s*/m²)?", texto)
+        area = normalizar_numero(area_achada.group(1)) if area_achada else 0
+        preco = normalizar_numero(preco_achado.group(1)) if preco_achado else 0
+        preco_por_m2 = preco if preco_achado and preco_achado.group(2) else (preco / area if area > 0 else 0)
+        if preco_achado and preco_achado.group(2):  # o site mostra o valor por m²
+            preco = preco * area
 
         return {
             "Categoria": categoria,
             "Transação": tipo_transacao,
-            "Título": titulo,
-            "Descrição": descricao,
+            "Título": linhas[3] if len(linhas) > 3 else linhas[0],
+            "Descrição": " | ".join(linhas[:2]),
             "Preço": preco,
             "Área (m²)": area,
-            "Preço por M2": preco / area if area > 0 else 0,
-            "Link": link,
+            "Preço por M2": preco_por_m2,
+            "Link": elemento.select_one("a[href*='/imovel/']")["href"],
         }
     except Exception as e:
         logger.error(f"Erro ao extrair informações: {e}")
@@ -162,30 +167,8 @@ def salvar_para_excel(dados, nome_arquivo):
             writer.sheets["Dados Imóveis"].set_column(idx, idx, max_largura)
 
 
-def coletar_dados_via_html(categoria, url):
-    """Coleta dados de imóveis iterando pelas páginas através da URL."""
-    resultados = []
-    pagina = 1
-    while True:
-        url_pagina = f"{url}?pagina={pagina}"
-        logger.info(f"Processando URL: {url_pagina}")
-        resposta = requests.get(url_pagina, headers={"User-Agent": "Mozilla/5.0"})
-        if resposta.status_code != 200:
-            logger.error(f"Erro ao acessar a página: {url_pagina}")
-            break
-        conteudo_html = resposta.text
-        dados_pagina = processar_pagina_html(
-            conteudo_html, categoria, "Venda" if "comprar" in url else "Aluguel"
-        )
-        if not dados_pagina:  # Para quando não há mais dados
-            break
-        resultados.extend(dados_pagina)
-        pagina += 1
-    return resultados
-
-
 def coletar_dados(categoria, url):
-    """Executa o scraping de todas as páginas combinando Selenium e requests."""
+    """Executa o scraping de todas as páginas com Selenium."""
     driver = configurar_driver(headless=True)
     resultados = []
     try:
@@ -195,14 +178,11 @@ def coletar_dados(categoria, url):
             while True:
                 logger.info(f"Processando página {pagina_atual}")
                 resultados.extend(processar_pagina(driver, categoria, tipo_transacao))
-                if not clicar_no_proximo(driver):
+                if not clicar_no_proximo(driver, pagina_atual + 1):
                     break
                 pagina_atual += 1
     finally:
         driver.quit()
-
-    # Complementar com requests + BeautifulSoup
-    resultados.extend(coletar_dados_via_html(categoria, url))
     return resultados
 
 

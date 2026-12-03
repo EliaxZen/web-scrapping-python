@@ -2,6 +2,7 @@ import requests
 from bs4 import BeautifulSoup
 import pandas as pd
 import re
+import json
 import time
 import logging
 import concurrent.futures
@@ -33,46 +34,21 @@ def extract_page_data(session, url):
         logging.error(f'Erro ao acessar a URL {url}: {e}')
         return None
 
-# Parser do imóvel
-def parse_imovel(imovel):
+# Parser do imóvel (o site passou a entregar os anúncios no JSON do Next.js)
+def parse_imovel(imovel, html=''):
     try:
-        titulo_tag = imovel.find('h3', class_='font-weight-bold f-3 text-truncate text-neutral mb-0 f-2')
-        titulo = titulo_tag.text.strip() if titulo_tag else None
-
-        link_tag = imovel.find('a', class_='d-flex flex-column justify-content-between h-100')
-        link = 'https://www.lelloimoveis.com.br' + link_tag['href'] if link_tag else None
-
-        subtitulo_tag = imovel.find('span', class_='card-text-neighborhood f-1 text-truncate')
-        subtitulo = subtitulo_tag.text.strip() if subtitulo_tag else None
-
-        # Dividindo Subtítulo em Bairro e Cidade
-        bairro, cidade = subtitulo.split(', ') if subtitulo and ', ' in subtitulo else (subtitulo, None)
-
-        tipo_tag = imovel.find('div', class_='mb-2 card-title h5')
-        tipo = tipo_tag.h2.text.strip() if tipo_tag else None
-
-        preco_condominio_tag = imovel.find('div', class_='totalItemstyle__TotalItem-sc-t6cs2k-0 cyBCVE d-flex flex-column justify-content-between w-100 text-neutral-darkest realtyItemstyle__TotalItem-sc-dxx1wg-1 fYHxEW')
-        preco = None
-        condominio = None
-        if preco_condominio_tag:
-            preco = re.sub(r'\D', '', preco_condominio_tag.find_all('p')[0].text)
-            condominio_text = preco_condominio_tag.find_all('p')[1].text if len(preco_condominio_tag.find_all('p')) > 1 else None
-            condominio = re.sub(r'\D', '', condominio_text) if condominio_text else '0'
-
-        area_tag = imovel.find('meta', itemprop='value')
-        area = area_tag['content'] if area_tag else None
-
-        quarto_tag = imovel.find('meta', itemprop='numberOfBedrooms')
-        quarto = quarto_tag['content'] if quarto_tag else None
-
-        banheiro_tag = imovel.find('meta', itemprop='numberOfBathroomsTotal')
-        banheiro = banheiro_tag['content'] if banheiro_tag else None
-
-        vaga_tag = imovel.find('span', attrs={'data-testid': 'realty-parking-lot-quantity'})
-        vaga = None
-        if vaga_tag:
-            vaga_text = vaga_tag.text.strip()
-            vaga = re.search(r'\d+', vaga_text).group(0) if vaga_text else None
+        titulo = imovel.get('endereco')
+        href = re.search(r'"(/imovel/%s/[^"]*)"' % imovel.get('idImovel'), html)
+        link = 'https://www.lelloimoveis.com.br' + href.group(1) if href else None
+        bairro = imovel.get('bairro')
+        cidade = imovel.get('cidade')
+        tipo = imovel.get('tipoImovel')
+        preco = imovel.get('valorVenda')
+        condominio = imovel.get('previsaoCondominio') or 0
+        area = imovel.get('metragemPrincipal')
+        quarto = imovel.get('quantidadeDormitorios')
+        banheiro = imovel.get('quantidadeBanheiros')
+        vaga = imovel.get('quantidadeVagas')
 
         logging.debug(f'Título: {titulo}, Bairro: {bairro}, Cidade: {cidade}, Link: {link}, Preço: {preco}, Condomínio: {condominio}, Área: {area}, Quarto: {quarto}, Banheiro: {banheiro}, Vaga: {vaga}, Tipo: {tipo}')
 
@@ -87,8 +63,12 @@ def parse_imovel(imovel):
 # Processamento do conteúdo da página
 def process_page_content(content):
     site = BeautifulSoup(content, 'html.parser')
-    imoveis = site.findAll('article', {'data-testid': 'realty-card'})
-    data = [parse_imovel(imovel) for imovel in imoveis]
+    script = site.find('script', id='__NEXT_DATA__')
+    if not script:
+        return []
+    html = content.decode('utf-8', errors='ignore')
+    imoveis = json.loads(script.string)['props']['pageProps'].get('initialPaginatedRealties', {}).get('list', [])
+    data = [parse_imovel(imovel, html) for imovel in imoveis]
     return [item for item in data if item]
 
 def main():
