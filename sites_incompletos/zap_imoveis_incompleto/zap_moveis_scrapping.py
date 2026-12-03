@@ -21,7 +21,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 PASTA = Path(__file__).parent
-DADOS = PASTA.parents[2] / "dados" / "zap"
+DADOS = PASTA.parents[1] / "dados" / "zap"
 ARQUIVO_CSV = DADOS / "zapimoveis.csv"
 ARQUIVO_XLSX = DADOS / "zapimoveis.xlsx"
 ARQUIVO_FAIXAS = DADOS / "zap_faixas.json"

@@ -122,7 +122,7 @@ class WebScraper:
         """Extrai os dados de cada imóvel na página."""
         imoveis = []
         try:
-            anuncios = self.driver.find_elements(By.CLASS_NAME, "listing-item")
+            anuncios = self.driver.find_elements(By.CSS_SELECTOR, "li[data-cy='rp-property-cd']")
             for anuncio in anuncios:
                 try:
                     dados = self._processar_anuncio(anuncio)
@@ -137,14 +137,14 @@ class WebScraper:
     def _processar_anuncio(self, anuncio) -> Optional[List[str]]:
         """Processa um anúncio individual e retorna os dados."""
         try:
-            titulo = anuncio.find_element(By.CLASS_NAME, "property-title").text
+            titulo = anuncio.find_element(By.TAG_NAME, "h2").text
             link = anuncio.find_element(By.TAG_NAME, "a").get_attribute("href")
             preco = self._processar_preco(anuncio)
             area = self._processar_area(anuncio)
-            quartos = self._processar_detalhe(anuncio, "property-rooms")
-            banheiros = self._processar_detalhe(anuncio, "property-bathrooms")
-            vagas = self._processar_detalhe(anuncio, "property-parking")
-            endereco = anuncio.find_element(By.CLASS_NAME, "property-address").text
+            quartos = self._processar_detalhe(anuncio, "bedroomQuantity")
+            banheiros = self._processar_detalhe(anuncio, "bathroomQuantity")
+            vagas = self._processar_detalhe(anuncio, "parkingSpacesQuantity")
+            endereco = f"{self._texto(anuncio, 'street')}, {self._texto(anuncio, 'location')}"
 
             return [
                 titulo,
@@ -166,30 +166,30 @@ class WebScraper:
     def _processar_preco(self, anuncio) -> float:
         """Processa e converte o preço."""
         try:
-            preco_texto = anuncio.find_element(By.CLASS_NAME, "property-price").text
-            return float(
-                preco_texto.replace("R$", "").replace(".", "").replace(",", ".")
-            )
+            preco_texto = self._texto(anuncio, "price")
+            return float(re.search(r"R\$\s*([\d.]+)", preco_texto).group(1).replace(".", ""))
         except:
             return 0.0
 
     def _processar_area(self, anuncio) -> float:
         """Processa e converte a área."""
         try:
-            area_texto = anuncio.find_element(By.CLASS_NAME, "property-area").text
-            return float(
-                area_texto.replace("m²", "").replace(".", "").replace(",", ".")
-            )
+            area_texto = self._texto(anuncio, "propertyArea")
+            return float(re.search(r"([\d.,]+)\s*m²", area_texto).group(1).replace(".", "").replace(",", "."))
         except:
             return 0.0
 
     def _processar_detalhe(self, anuncio, classe: str) -> int:
         """Processa detalhes como quartos, banheiros e vagas."""
         try:
-            texto = anuncio.find_element(By.CLASS_NAME, classe).text
+            texto = self._texto(anuncio, classe)
             return int(re.search(r"\d+", texto).group())
         except:
             return 0
+
+    def _texto(self, anuncio, campo: str) -> str:
+        """Texto do campo do card (atributo data-cy rp-cardProperty-<campo>-txt)."""
+        return anuncio.find_element(By.CSS_SELECTOR, f"[data-cy='rp-cardProperty-{campo}-txt']").text
 
     def _processar_endereco(self, endereco: str) -> Tuple[str, str, str, str]:
         """Processa o endereço em componentes."""

@@ -1,17 +1,14 @@
+import json
+import re
+
 import pandas as pd
-from bs4 import BeautifulSoup
-from selenium import webdriver
-from selenium.common.exceptions import NoSuchElementException, TimeoutException
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.chrome.service import Service
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.webdriver.support.ui import WebDriverWait
-from webdriver_manager.chrome import ChromeDriverManager
+import requests
 from tqdm import tqdm
 from distrito_federal_setor import setores
 from pathlib import Path
-import time
+
+URL_BUSCA = "https://thaisimobiliaria.com.br/busca?finalidade=aluguel&page={}"
+URL_BASE = "https://thaisimobiliaria.com.br"
 
 def extrair_setor(titulo):
     palavras = titulo.split()
@@ -21,103 +18,48 @@ def extrair_setor(titulo):
             return palavra
     return "OUTRO"
 
-def configurar_driver():
-    chrome_options = Options()
-    chrome_options.add_argument("--headless")
-    chrome_options.add_argument("--disable-dev-shm-usage")
-    chrome_options.add_argument("--no-sandbox")
-    chrome_options.add_argument("--disable-gpu")
-    chrome_options.add_argument("--disable-software-rasterizer")
-    chrome_options.add_argument("--disable-setuid-sandbox")
-    return webdriver.Chrome(service=Service(ChromeDriverManager().install()), options=chrome_options)
+def extrair_imoveis_pagina(pagina):
+    """O site novo (Next.js) traz os imóveis da página no payload self.__next_f, um objeto por "Codigo"."""
+    resposta = requests.get(URL_BUSCA.format(pagina), timeout=30)
+    resposta.raise_for_status()
+    partes = re.findall(r'self\.__next_f\.push\(\[1,"(.*?)"\]\)</script>', resposta.text, re.S)
+    payload = "".join(json.loads('"' + parte + '"') for parte in partes)
+    decoder = json.JSONDecoder()
+    imoveis = {}
+    for achado in re.finditer(r'\{"Codigo":"', payload):
+        imovel = decoder.raw_decode(payload, achado.start())[0]
+        imoveis.setdefault(imovel["Codigo"], imovel)
+    links = dict(re.findall(r'href="(/imovel/[^"]*-([A-Z]+\d+))"', resposta.text))
+    links = {codigo: link for link, codigo in links.items()}
+    return [(imovel, URL_BASE + links.get(codigo, f"/imovel/{codigo}")) for codigo, imovel in imoveis.items()]
 
-def scrape_imoveis(driver, num_clicks):
+def scrape_imoveis(num_paginas):
     lista_de_imoveis = []
-
-    try:
-        driver.get("https://www.thaisimobiliaria.com.br/imoveis/para-alugar")
-
-        driver.execute_script("document.getElementById('cookies-component').remove();")
-
-        WebDriverWait(driver, 10).until(
-            EC.visibility_of_element_located((By.CSS_SELECTOR, ".card_split_vertically.borderHover"))
-        )
-
-        for _ in tqdm(range(num_clicks), desc="Clicando no botão 'Ver Mais'"):
-            try:
-                botao_ver_mais = WebDriverWait(driver, 10).until(
-                    EC.visibility_of_element_located((By.CSS_SELECTOR, ".btn.btn-md.btn-primary.btn-next"))
-                )
-                botao_ver_mais.click()
-                time.sleep(0.5)
-            except (NoSuchElementException, TimeoutException):
-                print("Botão 'Ver Mais' não encontrado. Todos os imóveis foram carregados.")
-                break
-
-            # Coletar os dados dos imóveis a cada clique no botão "Ver Mais"
-            page_content = driver.page_source
-            site = BeautifulSoup(page_content, "html.parser")
-            imoveis = site.find_all("a", attrs={"class": "card_split_vertically borderHover"})
-
-            for imovel in imoveis:
-                titulo = imovel.find("h2", attrs={"class": "card_split_vertically__location"})
-                titulo_text = titulo.text.strip() if titulo else None
-                setor = extrair_setor(titulo_text)
-
-                link = "https://www.thaisimobiliaria.com.br" + imovel["href"]
-
-                tipo = imovel.find("p", attrs={"class": "card_split_vertically__type"})
-                tipo_text = tipo.text.strip() if tipo else None
-
-                preco_area = imovel.find("div", attrs={"class": "card_split_vertically__value-container"})
-                preco = preco_area.find("p", attrs={"class": "card_split_vertically__value"}).text.strip() if preco_area else "Preço não especificado"
-                preco = "".join(filter(str.isdigit, preco))
-
-                if not preco or preco == "0":
-                    continue
-
-                metro = imovel.find("li", attrs={"class": "card_split_vertically__spec"})
-                metro_text = metro.text.replace("m²", "").strip() if metro else None
-                metro_text = "".join(filter(str.isdigit, metro_text))
-
-                quarto_suite_banheiro_vaga = imovel.find("ul", attrs={"class": "card_split_vertically__specs"})
-                if quarto_suite_banheiro_vaga:
-                    lista = quarto_suite_banheiro_vaga.findAll("li")
-                    quarto = suite = banheiro = vaga = 0
-
-                    for item in lista:
-                        text_lower = item.text.lower()
-                        if "quarto" in text_lower or "quartos" in text_lower:
-                            quarto = int(item.text.split()[0])
-                        elif "suíte" in text_lower or "suítes" in text_lower:
-                            suite = int(item.text.split()[0])
-                        elif "banheiro" in text_lower or "banheiros" in text_lower:
-                            banheiro = int(item.text.split()[0])
-                        elif "vaga" in text_lower or "vagas" in text_lower:
-                            vaga = int(item.text.split()[0])
-                else:
-                    quarto = suite = banheiro = vaga = 0
-
-                if link not in [imovel[2] for imovel in lista_de_imoveis]:
-                    lista_de_imoveis.append([titulo_text, tipo_text, link, preco, metro_text, quarto, suite, banheiro, vaga, setor])
-
-        return lista_de_imoveis
-
-    except Exception as e:
-        print(f"Ocorreu um erro durante o scraping: {e}")
-        return lista_de_imoveis
-
-    finally:
-        driver.quit()
+    for pagina in tqdm(range(1, num_paginas + 1), desc="Páginas"):
+        imoveis = extrair_imoveis_pagina(pagina)
+        if not imoveis:
+            break
+        for imovel, link in imoveis:
+            if imovel.get("Status") != "Aluguel" or link in [i[2] for i in lista_de_imoveis]:
+                continue
+            titulo_text = ", ".join(p for p in (imovel.get("Endereco"), imovel.get("Bairro"), imovel.get("Cidade")) if p)
+            preco = imovel.get("ValorLocacaoPromocional") or imovel.get("ValorLocacao")
+            metro_text = imovel.get("AreaPrivativa") or imovel.get("AreaTotal")
+            lista_de_imoveis.append([
+                titulo_text, imovel.get("Categoria"), link, preco, metro_text,
+                imovel.get("Dormitorios") or 0, imovel.get("Suites") or 0,
+                imovel.get("TotalBanheiros") or 0, imovel.get("Vagas") or 0,
+                extrair_setor(titulo_text),
+            ])
+    return lista_de_imoveis
 
 def salvar_excel(dataframe):
     arquivo_saida = Path(__file__).resolve().parents[2] / "dados" / "thais_imobiliaria" / "thais_imobiliaria_aluguel.xlsx"
     arquivo_saida.parent.mkdir(parents=True, exist_ok=True)
     dataframe.to_excel(arquivo_saida, index=False)
 
-def main(num_clicks):
-    driver = configurar_driver()
-    lista_de_imoveis = scrape_imoveis(driver, num_clicks)
+def main(num_paginas):
+    lista_de_imoveis = scrape_imoveis(num_paginas)
 
     df_imovel = pd.DataFrame(
         lista_de_imoveis,
@@ -142,5 +84,5 @@ def main(num_clicks):
     print(df_imovel)
 
 if __name__ == "__main__":
-    NUM_CLICKS = 4  # Defina o número de cliques desejado
-    main(NUM_CLICKS)
+    NUM_PAGINAS = 5  # 12 imóveis por página
+    main(NUM_PAGINAS)

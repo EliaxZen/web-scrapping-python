@@ -30,29 +30,33 @@ def create_driver():
 driver = create_driver()
 driver.implicitly_wait(10)  # Espera implícita
 
-# Função para extrair e limpar informações de cada imóvel
+# Função para extrair e limpar informações de cada imóvel (layout novo do site: cards "a.card")
 def extrair_informacoes(imovel):
     try:
         titulo = imovel.find_element(By.CLASS_NAME, "card-title").text.strip()
-        
-        endereco_codigo = imovel.find_element(By.CLASS_NAME, "container-endereco")
-        endereco = endereco_codigo.find_element(By.CLASS_NAME, "card-text").text.strip()
-        codigo = endereco_codigo.find_element(By.CLASS_NAME, "preco-cond-card").text.strip().replace("Código. ", "")
-        
-        preco_str = imovel.find_element(By.CLASS_NAME, "preco-imovel-card").text.strip().replace("R$", "").replace(".", "").replace(",", "").strip()
-        if not preco_str:
+        endereco = imovel.find_element(By.CLASS_NAME, "card-loc").text.strip()
+        codigo = re.sub(r'\D', '', imovel.find_element(By.CLASS_NAME, "card-code").text)
+
+        preco_str = imovel.find_element(By.CLASS_NAME, "card-price").text.strip().replace("R$", "").split(",")[0].replace(".", "").strip()  # "4.000,00" -> 4000
+        if not preco_str.isdigit():
             logging.warning(f"Imóvel sem preço encontrado: {titulo}")
             return None
-        
-        area_str = imovel.find_elements(By.CLASS_NAME, "container-icon")[0].text.strip()
-        area = float(re.sub(r'[^\d.]', '', area_str.replace(" m²", ""))) if area_str else 0
-        
-        quartos_str = imovel.find_elements(By.CLASS_NAME, "container-icon")[1].text.strip()
-        quartos = int(re.sub(r'[^\d]', '', quartos_str.replace(" quartos", ""))) if quartos_str else 0
-        
-        vagas_str = imovel.find_elements(By.CLASS_NAME, "container-icon")[2].text.strip()
-        vagas = int(re.sub(r'[^\d]', '', vagas_str.replace(" vagas", ""))) if vagas_str else 0
-        
+
+        # Specs: "2 quartos", "1 suíte", "1 vaga", "55 m²"
+        area, quartos, vagas = 0, 0, 0
+        for spec in imovel.find_elements(By.CSS_SELECTOR, ".card-specs span"):
+            texto = spec.text.strip().lower()
+            numero = re.search(r'[\d.,]+', texto)
+            if not numero:
+                continue
+            valor = numero.group().replace(".", "").replace(",", ".")
+            if "m²" in texto:
+                area = float(valor)
+            elif "quarto" in texto:
+                quartos = int(float(valor))
+            elif "vaga" in texto:
+                vagas = int(float(valor))
+
         return {
             "Título": titulo,
             "Endereço": endereco,
@@ -60,7 +64,8 @@ def extrair_informacoes(imovel):
             "Preço": preco_str,
             "Área (m²)": area,
             "Quartos": quartos,
-            "Vagas": vagas
+            "Vagas": vagas,
+            "Link": imovel.get_attribute("href"),
         }
     except NoSuchElementException as e:
         logging.error(f"Erro ao extrair informações de um imóvel: {e}")
@@ -70,24 +75,12 @@ def extrair_informacoes(imovel):
 def fazer_scraping(url_base, num_paginas):
     lista_imoveis = []
 
-    driver.get(url_base)
-
     for page in tqdm(range(1, num_paginas + 1), desc="Scraping páginas", unit="página"):
-        try:
-            wait = WebDriverWait(driver, 20)
-            wait.until(EC.presence_of_element_located((By.ID, "container-resultado-busca")))
-            time.sleep(2)
-            
-            container_resultado = driver.find_element(By.ID, "container-resultado-busca")
-            imoveis = container_resultado.find_elements(By.CLASS_NAME, "card")
-        except (NoSuchElementException, TimeoutException) as e:
-            logging.warning(f"Nenhum imóvel encontrado ou houve um erro: {e}")
-            driver.save_screenshot("erro_pagina.png")
-            continue
-
+        driver.get(f"{url_base}&pagina={page}")
+        imoveis = driver.find_elements(By.CSS_SELECTOR, "a.card")
         if not imoveis:
-            logging.warning("Nenhum imóvel encontrado.")
-            continue
+            logging.warning("Nenhum imóvel encontrado. Finalizando scraping.")
+            break
 
         for imovel in imoveis:
             info_imovel = extrair_informacoes(imovel)
@@ -96,20 +89,11 @@ def fazer_scraping(url_base, num_paginas):
             else:
                 logging.warning("Imóvel não possui informações completas ou válidas.")
 
-        try:
-            # Encontra o botão da próxima página
-            botao_proxima_pagina = driver.find_element(By.XPATH, f"//div[@class='container-paginacao']//div[@class='btn-paginacao'][span[text()='{page + 1}']]")
-            botao_proxima_pagina.click()
-            time.sleep(2)  # Tempo para garantir que a página carregue
-        except NoSuchElementException:
-            logging.warning("Botão de próxima página não encontrado. Finalizando scraping.")
-            break
-
     logging.info(f"Total de imóveis extraídos: {len(lista_imoveis)}")
     return lista_imoveis
 
 # URL base do site
-url_base = "https://www.casa63.com.br/aluguel/?"
+url_base = "https://www.casa63.com.br/busca?finalidade=aluguel"
 
 # Número de cliques no botão de próxima página (defina um valor adequado)
 num_paginas = 3

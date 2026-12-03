@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 PASTA = Path(__file__).parent
-CSV = PASTA.parents[2] / "dados" / "zap" / "zapimoveis.csv"
+CSV = PASTA.parents[1] / "dados" / "zap" / "zapimoveis.csv"
 HTML = PASTA / "apresentacao.html"
 PUBLICO = PASTA / "publico"
 PORTA = 8766

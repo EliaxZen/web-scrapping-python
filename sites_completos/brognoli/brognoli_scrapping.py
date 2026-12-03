@@ -1,6 +1,5 @@
 # BROGNOLI
 
-from curses.ascii import alt
 from distrito_federal_setor import setores
 import requests
 from bs4 import BeautifulSoup

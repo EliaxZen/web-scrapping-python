@@ -39,13 +39,13 @@ def extrair_informacoes(imovel):
         endereco = endereco_codigo.find_element(By.CLASS_NAME, "card-text").text.strip()
         codigo = endereco_codigo.find_element(By.CLASS_NAME, "preco-cond-card").text.strip().replace("Código. ", "")
         
-        preco_str = imovel.find_element(By.CLASS_NAME, "preco-imovel-card").text.strip().replace("R$", "").replace(".", "").replace(",", "").strip()
+        preco_str = imovel.find_element(By.CLASS_NAME, "preco-imovel-card").text.strip().replace("R$", "").split(",")[0].replace(".", "").strip()  # "3.500,00" -> 3500
         if not preco_str:
             logging.warning(f"Imóvel sem preço encontrado: {titulo}")
             return None
         
         area_str = imovel.find_elements(By.CLASS_NAME, "container-icon")[0].text.strip()
-        area = float(re.sub(r'[^\d.]', '', area_str.replace(" m²", ""))) if area_str else 0
+        area = float(re.sub(r'[^\d,]', '', area_str.replace(" m²", "")).replace(",", ".")) if area_str else 0  # "62,00 m²"
         
         quartos_str = imovel.find_elements(By.CLASS_NAME, "container-icon")[1].text.strip()
         quartos = int(re.sub(r'[^\d]', '', quartos_str.replace(" quartos", ""))) if quartos_str else 0
@@ -75,10 +75,10 @@ def fazer_scraping(url_base, num_paginas):
     for page in tqdm(range(1, num_paginas + 1), desc="Scraping páginas", unit="página"):
         try:
             wait = WebDriverWait(driver, 20)
-            wait.until(EC.presence_of_element_located((By.ID, "container-resultado-busca")))
+            wait.until(EC.presence_of_element_located((By.ID, "container_resultado_listagem_imoveis")))
             time.sleep(2)
             
-            container_resultado = driver.find_element(By.ID, "container-resultado-busca")
+            container_resultado = driver.find_element(By.ID, "container_resultado_listagem_imoveis")
             imoveis = container_resultado.find_elements(By.CLASS_NAME, "card")
         except (NoSuchElementException, TimeoutException) as e:
             logging.warning(f"Nenhum imóvel encontrado ou houve um erro: {e}")

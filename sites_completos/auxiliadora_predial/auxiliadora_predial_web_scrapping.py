@@ -6,6 +6,7 @@ import time
 import logging
 import concurrent.futures
 from tqdm import tqdm
+from auxiliadora_predial_scrap_in import processar_conteudo_pagina
 
 # Configuração de logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -31,67 +32,10 @@ def extract_page_data(session, page):
         logging.error(f'Erro ao acessar a página {page}: {e}')
         return None
 
-def parse_imovel(imovel):
-    try:
-        titulo = imovel.find('div', class_='RuaContainer')
-        if titulo:
-            titulo = titulo.find('span', class_='RuaSpan').text.strip()
-        else:
-            titulo = 'N/A'
-
-        subtitulo = imovel.find('div', class_='Location')
-        if subtitulo:
-            subtitulo = subtitulo.find('span').text.strip()
-        else:
-            subtitulo = 'N/A'
-
-        preco = imovel.find('div', class_='total')
-        if preco:
-            preco = preco.find('div', class_='oldValue')
-            if preco:
-                preco = preco.find('span', class_='fontSize16 bold green').text.strip()
-                preco_value = re.sub(r'\D', '', preco)
-            else:
-                preco_value = 0
-        else:
-            preco_value = 0
-
-        details = imovel.find('div', class_='Details')
-        if details:
-            metros = details.find_all('div')
-            metro = int(re.sub(r'\D', '', metros[0].find('span').text.strip())) if len(metros) > 0 else 0
-            quartos = int(metros[1].find('span').text.strip()) if len(metros) > 1 else 0
-            vagas = int(metros[2].find('span').text.strip()) if len(metros) > 2 else 0
-            banheiros = int(metros[3].find('span').text.strip()) if len(metros) > 3 else 0
-        else:
-            metro = quartos = vagas = banheiros = 0
-
-        # Atualizar a extração do link
-        link_tag = imovel.find('a', href=True)
-        if link_tag:
-            link = 'https://www.auxiliadorapredial.com.br' + link_tag['href']
-        else:
-            # Verificar se o link está em outro lugar, como dentro do swiper
-            swiper = imovel.find('div', class_='swiper')
-            if swiper:
-                link_tag = swiper.find('a', href=True)
-                if link_tag:
-                    link = 'https://www.auxiliadorapredial.com.br' + link_tag['href']
-                else:
-                    link = 'N/A'
-            else:
-                link = 'N/A'
-
-        return [titulo, subtitulo, link, preco_value, metro, quartos, vagas, banheiros]
-    except Exception as e:
-        logging.error(f'Erro ao processar o imóvel: {e}')
-        return None
-
 def process_page_content(content):
-    site = BeautifulSoup(content, 'html.parser')
-    imoveis = site.find_all('div', class_='content')
-    data = [parse_imovel(imovel) for imovel in imoveis]
-    return [item for item in data if item]
+    # O site passou a entregar os imóveis no payload do Next.js; o parser fica no outro script da pasta
+    colunas = ['Título', 'Subtítulo', 'Link', 'Preço', 'Metro Quadrado', 'Quartos', 'Vagas', 'Banheiros']
+    return [[imovel[c] for c in colunas] for imovel in processar_conteudo_pagina(content)]
 
 def main():
     inicio = time.time()
